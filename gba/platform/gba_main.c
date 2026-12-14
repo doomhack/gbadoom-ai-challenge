@@ -2,6 +2,7 @@
 #include "pico.h"
 #include "gba_hw.h"
 #include <stdio.h>
+void I_Error(const char *error, ...);
 
 void D_DoomMain(void);
 
@@ -18,6 +19,12 @@ int main(void) {
     /* ROM waitstates 3/1 with prefetch are set in crt0. */
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
+    {
+        /* the last word of the ROM: catches flashcarts that do not map all of a large ROM */
+        extern const volatile uint32_t gba_data_trailer;
+        if (gba_data_trailer != 0x444e4547)
+            I_Error("ROM end at %p unreadable (%08lx)", (const void *)&gba_data_trailer, (unsigned long)gba_data_trailer);
+    }
     gba_timer_init();
     D_DoomMain();
     return 0;

@@ -9,3 +9,8 @@ gba_whd_data:
     .global gba_gfx_data
 gba_gfx_data:
     .incbin GFX_FILE
+    .balign 4
+    /* read back at boot: if the end of a large ROM is not readable (>16 MB not mapped), say so */
+    .global gba_data_trailer
+gba_data_trailer:
+    .word 0x444e4547   /* "GEND" */
