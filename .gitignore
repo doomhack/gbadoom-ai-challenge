@@ -57,3 +57,10 @@ GTAGS
 *.wad
 *.whd
 /cmake-*/
+
+# Game data is never committed (IWADs, PWADs, DEHACKED patches)
+wads/
+*.wad
+*.WAD
+*.deh
+*.DEH

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #pragma once
+#include <cstdint>
 #include "wad.h"
 #include <vector>
 #include "statsomizer.h"

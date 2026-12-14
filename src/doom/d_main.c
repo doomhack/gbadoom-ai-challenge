@@ -271,7 +271,8 @@ boolean D_Display (void)
     // not sure what the reason for not drawing when gametic == 0 (i.e. the first frame of the game), however it means we
     // don't draw anything in a network game until the sync is done, which screws up what we see during the wipe. I haven't
     // seen any downside to doing the drawing.
-    if (gamestate == GS_LEVEL && !automapactive)
+    // ...but the level must actually be set up: gamestate starts as GS_LEVEL (0) before the title loop runs.
+    if (gamestate == GS_LEVEL && !automapactive && players[displayplayer].mo)
 #endif
 	    R_RenderPlayerView (&players[displayplayer]);
 
