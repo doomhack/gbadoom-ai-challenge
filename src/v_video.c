@@ -807,12 +807,13 @@ static inline int gba_sy(int y) { return (y * 4) / 5; }
 static inline int gba_x_kept(int x) { return (x & 3) != 1; }       // x*3/4 repeats for x = 4k+1
 static inline int gba_y_kept(int y) { return (y % 5) != 1; }       // y*4/5 repeats for y = 5k+1
 
-// screen row offset for each source row, or -1 where the row is dropped
-static int32_t gba_row_ofs[SCREENHEIGHT];
+// screen row offset for each source row, or GBA_ROW_DROPPED where the row is dropped
+#define GBA_ROW_DROPPED 0xffff
+static uint16_t gba_row_ofs[SCREENHEIGHT] GBA_FAST_BSS;
 
 static void gba_init_rows(void) {
     for (int y = 0; y < SCREENHEIGHT; y++)
-        gba_row_ofs[y] = gba_y_kept(y) ? gba_sy(y) * GBA_SCREEN_W : -1;
+        gba_row_ofs[y] = gba_y_kept(y) ? gba_sy(y) * GBA_SCREEN_W : GBA_ROW_DROPPED;
 }
 
 // The status bar background is redrawn every frame, so keep its scaled rows: a full-width patch no
@@ -824,13 +825,12 @@ static int gba_bar_lump = -1, gba_bar_y;
 // The status bar is redrawn by the game every frame, but rarely changes: its draw calls are recorded,
 // and when they are the same as last frame the finished bar is copied from a cache instead.
 #define GBA_ST_MAXCALLS 96
-#define GBA_ST_ROW0 ((168 * 4) / 5)
 typedef struct { int16_t x, y, lump; uint8_t repeat, flipped; } gba_draw_call_t;
 static gba_draw_call_t gba_st_calls[2][GBA_ST_MAXCALLS];
 static int gba_st_ncalls[2], gba_st_cur, gba_st_recording, gba_st_overflow, gba_st_cache_valid;
 // gba_st_intact: the bar rows of gba_screen still hold gba_st_cache.
-// gba_st_same: frames in a row whose bar matched the one before, with nothing drawn over it.
-static int gba_st_intact, gba_st_same;
+// gba_st_version: bumped whenever those rows change, so the video code knows which page is stale.
+static int gba_st_intact, gba_st_version;
 static uint8_t gba_st_cache[GBA_SCREEN_W * (GBA_SCREEN_H - GBA_ST_ROW0)];
 
 void V_GbaStatusBarBegin(void) {
@@ -845,18 +845,17 @@ void V_GbaStatusBarEnd(void) {
     uint8_t *bar = gba_screen + GBA_ST_ROW0 * GBA_SCREEN_W;
     if (gba_st_overflow) {
         gba_st_cache_valid = 0;     // already drawn directly
-        gba_st_intact = gba_st_same = 0;
+        gba_st_intact = 0;
+        gba_st_version++;
     } else if (gba_st_cache_valid && n == gba_st_ncalls[prev] &&
                !memcmp(gba_st_calls[gba_st_cur], gba_st_calls[prev], n * sizeof(gba_draw_call_t))) {
         if (!gba_st_intact) {
             memcpy(bar, gba_st_cache, sizeof(gba_st_cache));
             gba_st_intact = 1;
-            gba_st_same = 0;
-        } else if (gba_st_same < 2) {
-            gba_st_same++;
+            gba_st_version++;
         }
     } else {
-        gba_st_same = 0;
+        gba_st_version++;
         for (int i = 0; i < n; i++) {
             gba_draw_call_t *c = &gba_st_calls[gba_st_cur][i];
             V_DrawLumpPatchFlags(c->x, c->y, c->lump, c->repeat, c->flipped);
@@ -869,12 +868,65 @@ void V_GbaStatusBarEnd(void) {
 }
 
 void V_GbaBarDamaged(void) {
-    gba_st_intact = gba_st_same = 0;
+    gba_st_intact = 0;
+    gba_st_version++;
 }
 
-int V_GbaBarPresentRows(void) {
-    // both Mode 4 pages got this same bar in the last two presents
-    return gba_st_same >= 2 ? GBA_ST_ROW0 : GBA_SCREEN_H;
+int V_GbaBarVersion(void) {
+    return gba_st_version;
+}
+
+// V_DrawLumpPatchFlags into gba_screen (status bar, HUD text, menus): ARM code in IWRAM
+GBA_HOT static void gba_draw_patch_ewram(uint8_t *target, const gba_patch_t *patch, int x, int y, int w,
+                                         int flipped) {
+    const uint16_t *rows = gba_row_ofs;
+    for (int col = 0; col < w; col++, x++) {
+        if ((unsigned)x >= SCREENWIDTH || !gba_x_kept(x)) continue;
+        uint8_t *dest_col = target + gba_sx(x);
+        const column_t *column = R_GetPatchColumn(patch, flipped ? w - 1 - col : col);
+        while (column->topdelta != 0xff) {
+            const byte *source = (const byte *)column + 3;
+            int sy = y + column->topdelta;
+            int n = column->length;
+            int i = 0;
+            if (sy < 0) { i = -sy; }
+            if (sy + n > SCREENHEIGHT) n = SCREENHEIGHT - sy;
+            for (; i < n; i++) {
+                int ofs = rows[sy + i];
+                if (ofs != GBA_ROW_DROPPED) dest_col[ofs] = source[i];
+            }
+            column = (const column_t *)((const byte *)column + column->length + 4);
+        }
+    }
+}
+
+// V_DrawLumpPatchFlags into a VRAM page: each byte is merged into its halfword
+GBA_HOT static void gba_draw_patch_vram(uint8_t *target, const gba_patch_t *patch, int x, int y, int w, int repeat,
+                                int flipped) {
+    const uint16_t *rows = gba_row_ofs;
+    do {
+        for (int col = 0; col < w; col++, x++) {
+            if ((unsigned)x >= SCREENWIDTH || !gba_x_kept(x)) continue;
+            uint8_t *dest_col = target + gba_sx(x);
+            const column_t *column = R_GetPatchColumn(patch, flipped ? w - 1 - col : col);
+            while (column->topdelta != 0xff) {
+                const byte *source = (const byte *)column + 3;
+                int sy = y + column->topdelta;
+                int n = column->length;
+                int i = 0;
+                if (sy < 0) { i = -sy; }
+                if (sy + n > SCREENHEIGHT) n = SCREENHEIGHT - sy;
+                for (; i < n; i++) {
+                    int ofs = rows[sy + i];
+                    if (ofs == GBA_ROW_DROPPED) continue;
+                    uintptr_t a = (uintptr_t)(dest_col + ofs);
+                    volatile uint16_t *h = (volatile uint16_t *)(a & ~(uintptr_t)1);
+                    *h = (a & 1) ? (uint16_t)((*h & 0x00ff) | (source[i] << 8)) : (uint16_t)((*h & 0xff00) | source[i]);
+                }
+                column = (const column_t *)((const byte *)column + column->length + 4);
+            }
+        }
+    } while (repeat--);
 }
 
 void V_DrawLumpPatchFlags(int x, int y, int lumpnum, int repeat, int flipped) {
@@ -913,25 +965,15 @@ void V_DrawLumpPatchFlags(int x, int y, int lumpnum, int repeat, int flipped) {
         memcpy(gba_screen + row0 * GBA_SCREEN_W, gba_bar_cache, rows * GBA_SCREEN_W);
         return;
     }
+    // over the 3D view this frame's target may be the VRAM page, which takes no byte writes
+    uint8_t *target = gba_st_recording || row0 >= GBA_ST_ROW0 ? gba_screen : gba_frame_target;
+    if (gba_target_is_vram(target)) {
+        gba_draw_patch_vram(target, patch, x, y, w, repeat, flipped);
+        return;
+    }
     do {
-        for (int col = 0; col < w; col++, x++) {
-            if ((unsigned)x >= SCREENWIDTH || !gba_x_kept(x)) continue;
-            uint8_t *dest_col = gba_screen + gba_sx(x);
-            const column_t *column = R_GetPatchColumn(patch, flipped ? w - 1 - col : col);
-            while (column->topdelta != 0xff) {
-                const byte *source = (const byte *)column + 3;
-                int sy = y + column->topdelta;
-                int n = column->length;
-                int i = 0;
-                if (sy < 0) { i = -sy; }
-                if (sy + n > SCREENHEIGHT) n = SCREENHEIGHT - sy;
-                for (; i < n; i++) {
-                    int ofs = gba_row_ofs[sy + i];
-                    if (ofs >= 0) dest_col[ofs] = source[i];
-                }
-                column = (const column_t *)((const byte *)column + column->length + 4);
-            }
-        }
+        gba_draw_patch_ewram(target, patch, x, y, w, flipped);
+        x += w;
     } while (repeat--);
     if (cacheable) {
         memcpy(gba_bar_cache, gba_screen + row0 * GBA_SCREEN_W, rows * GBA_SCREEN_W);

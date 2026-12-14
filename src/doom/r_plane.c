@@ -273,7 +273,11 @@ void R_ClearPlanes(void) {
 
 #if !NO_VISPLANES && !NO_VISPLANE_CACHES
     // texture calculation
+#if GBA_RENDER
+    memset(cachedheight, 0, viewheight * sizeof(cachedheight[0]));
+#else
     memset(cachedheight, 0, sizeof(cachedheight));
+#endif
 #endif
 
     // left to right mapping
@@ -289,7 +293,7 @@ void R_ClearPlanes(void) {
 //
 // R_FindPlane
 //
-visplane_t *
+GBA_HOT visplane_t *
 R_FindPlane
         (fixed_t height,
          int picnum,
@@ -357,7 +361,11 @@ R_FindPlane
     check->minx = SCREENWIDTH;
     check->maxx = -1;
 
+#if GBA_RENDER
+    memset(check->top, 0xff, viewwidth);   // only view columns are ever read
+#else
     memset(check->top, 0xff, sizeof(check->top));
+#endif
 
 #endif
     return check;
@@ -367,7 +375,7 @@ R_FindPlane
 //
 // R_CheckPlane
 //
-visplane_t *
+GBA_HOT visplane_t *
 R_CheckPlane
         (visplane_t *pl,
          int start,
@@ -418,7 +426,11 @@ R_CheckPlane
     pl->minx = start;
     pl->maxx = stop;
 
+#if GBA_RENDER
+    memset(pl->top, 0xff, viewwidth);   // only view columns are ever read
+#else
     memset(pl->top, 0xff, sizeof(pl->top));
+#endif
 
     return pl;
 }
@@ -633,6 +645,21 @@ GBA_HOT void R_DrawPlanes(void) {
 
             stop = pl->maxx + 1;
 
+#if GBA_RENDER
+            {
+                // R_MakeSpans does nothing when a column matches the one before, which is most
+                // of them, so only call it on a change
+                const byte *top = pl->top, *bot = pl->bottom;
+                int t1 = top[pl->minx - 1], b1 = bot[pl->minx - 1];
+                for (x = pl->minx; x <= stop; x++) {
+                    int t2 = top[x], b2 = bot[x];
+                    if (t1 != t2 || b1 != b2)
+                        R_MakeSpans(x, t1, b1, t2, b2);
+                    t1 = t2;
+                    b1 = b2;
+                }
+            }
+#else
             for (x=pl->minx ; x<= stop ; x++)
             {
                 R_MakeSpans(x,pl->top[x-1],
@@ -640,6 +667,7 @@ GBA_HOT void R_DrawPlanes(void) {
                     pl->top[x],
                     pl->bottom[x]);
             }
+#endif
 
                 W_ReleaseLumpNum(lumpnum);
 #endif

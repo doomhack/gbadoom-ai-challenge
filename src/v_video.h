@@ -95,7 +95,8 @@ void V_DrawTiledFlat(const byte *flat);  // full screen, 64x64 flat tiled at 320
 void V_GbaStatusBarBegin(void);  // bracket ST_Drawer: unchanged status bars are copied from a cache
 void V_GbaStatusBarEnd(void);
 void V_GbaBarDamaged(void);       // something other than the status bar drew over its rows this frame
-int V_GbaBarPresentRows(void);    // rows the next present must copy (the bar is skipped when both pages hold it)
+int V_GbaBarVersion(void);        // changes whenever the status bar rows of gba_screen change
+#define GBA_ST_ROW0 ((168 * 4) / 5)  // first screen row of the status bar
 #endif
 void V_DrawPatchN(int x, int y, vpatch_handle_large_t patch, int repeat);
 void V_DrawPatchFlipped(int x, int y, vpatch_handle_large_t patch);

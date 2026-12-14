@@ -31,6 +31,7 @@
 #include "doom/hu_stuff.h"
 #include "doom/m_menu.h"
 #include "doom/r_state.h"
+#include "doom/r_main.h"
 #include "m_random.h"
 #include "picodoom.h"
 
@@ -150,13 +151,49 @@ static void frame_stats(uint32_t present_us) {
     }
 }
 
+uint8_t *gba_frame_target GBA_FAST_DATA = gba_screen;
+static int page_bar_version[2] = { -1, -1 };   // status bar version each page holds
+
+/* Called just before the 3D view is drawn. In low detail every renderer write is 16 or 32 bits wide,
+ * so the view (and the HUD text drawn over it) can go straight into the hidden page, which saves
+ * the copy from EWRAM and makes every store cheaper. That page is only free once the last frame
+ * has been flipped to; if it hasn't yet, the frame is drawn in gba_screen as usual rather than
+ * waiting. Menus, the automap and wipes always use gba_screen. */
+void gba_begin_view(int wipe) {
+    if (detailshift && !wipe && gamestate == GS_LEVEL && !automapactive && !menuactive && !flip_pending) {
+        gba_frame_target = (uint8_t *)MODE4_PAGE(shown_page ^ 1);
+    } else {
+        gba_frame_target = gba_screen;
+    }
+}
+
 static void present_frame(void) {
     uint32_t t0 = (uint32_t)time_us_64();
     /* the hidden page may still be waiting to be shown: wait for that VBlank */
     while (flip_pending) {}
-    REG_DMA3SAD = (uint32_t)gba_screen;
-    REG_DMA3DAD = (uint32_t)MODE4_PAGE(shown_page ^ 1);
-    REG_DMA3CNT = DMA_ENABLE | DMA_32 | (GBA_SCREEN_W * V_GbaBarPresentRows() / 4);
+    uint8_t *page = (uint8_t *)MODE4_PAGE(shown_page ^ 1);
+    int bar = V_GbaBarVersion() != page_bar_version[shown_page ^ 1];
+    int first = gba_frame_target == page ? GBA_ST_ROW0 : 0;   // the view is already in the page
+    int last = bar ? GBA_SCREEN_H : GBA_ST_ROW0;
+    if (last > first) {
+        REG_DMA3SAD = (uint32_t)(gba_screen + first * GBA_SCREEN_W);
+        REG_DMA3DAD = (uint32_t)(page + first * GBA_SCREEN_W);
+        REG_DMA3CNT = DMA_ENABLE | DMA_32 | (GBA_SCREEN_W * (last - first) / 4);
+    }
+    page_bar_version[shown_page ^ 1] = V_GbaBarVersion();
+    gba_frame_target = gba_screen;
+#if GBA_TEST_LOCKSTEP
+    {
+        extern int gba_lockstep_tic;
+        uint32_t h = 2166136261u, hv;
+        for (unsigned i = 0; i < sizeof(gba_screen); i++) {
+            if (i == GBA_ST_ROW0 * GBA_SCREEN_W) hv = h;
+            h = (h ^ page[i]) * 16777619u;
+        }
+        printf("FRAMESUM %d %08lx view=%08lx\n", gametic, (unsigned long)h, (unsigned long)hv);
+        gba_lockstep_tic++;
+    }
+#endif
     if (next_pal >= 0) {
         build_palette(next_pal);
         next_pal = -1;
@@ -181,15 +218,6 @@ void pd_end_frame(int wipe) {
     if (wipe || gamestate != GS_LEVEL || menuactive || viewheight > GBA_SCREEN_H * 168 / 200)
         V_GbaBarDamaged();
     if (pre_wipe_state == PRE_WIPE_EXTRA_FRAME_NEEDED) pre_wipe_state = PRE_WIPE_EXTRA_FRAME_DONE;
-#if GBA_TEST_LOCKSTEP
-    if (!wipe) {
-        extern int gba_lockstep_tic;
-        uint32_t h = 2166136261u;
-        for (unsigned i = 0; i < sizeof(gba_screen); i++) h = (h ^ gba_screen[i]) * 16777619u;
-        printf("FRAMESUM %d %08lx\n", gametic, (unsigned long)h);
-        gba_lockstep_tic++;
-    }
-#endif
     if (!wipe) present_frame();   // a wipe keeps showing the old frame: gba_wipe_start() takes over
 }
 
@@ -256,6 +284,7 @@ boolean gba_wipe_melt(int ticks) {
     }
     while (flip_pending) {}
     melt_compose((volatile uint16_t *)MODE4_PAGE(shown_page ^ 1), rows);
+    page_bar_version[shown_page ^ 1] = -1;
     if (next_pal >= 0) {
         build_palette(next_pal);
         next_pal = -1;

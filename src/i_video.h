@@ -36,7 +36,11 @@
 #define GBA_SCREEN_H 160
 #define GBA_VIEWWIDTH GBA_SCREEN_W
 #define GBA_VIEWHEIGHT 134
-extern uint8_t gba_screen[GBA_SCREEN_W * GBA_SCREEN_H];   // 8-bit frame, copied to VRAM each frame
+extern uint8_t gba_screen[GBA_SCREEN_W * GBA_SCREEN_H];
+// Where the 3D view and the overlays on it are drawn this frame: gba_screen, or in low detail the
+// hidden Mode 4 page itself (16-bit writes only; see gba_begin_view in gba_video.c).
+extern uint8_t *gba_frame_target;
+static inline int gba_target_is_vram(const uint8_t *p) { return ((uintptr_t)p >> 24) == 6; }   // 8-bit frame, copied to VRAM each frame
 // ARM column drawer (gba_draw_asm.S): count > 0 pixels down from dest; step and frac are the
 // vanilla dc_iscale and dc_texturemid-based frac shifted left by 9
 void gba_DrawColumnRaw(uint8_t *dest, int count, uint32_t step, uint32_t frac,

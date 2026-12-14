@@ -573,9 +573,27 @@ R_PointOnSegSide
 // which is looked up in the tantoangle[] table.  The +1 size is to handle
 // the case when x==y without additional checking.
 
-static int SlopeDiv(unsigned int num, unsigned int den)
+GBA_HOT static int SlopeDiv(unsigned int num, unsigned int den)
 {
     unsigned ans;
+#if GBA_RENDER
+    // same result, without a general division: the answer is clamped to SLOPERANGE (2048), so
+    // only 11 quotient bits are ever needed
+    if (den < 512)
+        return SLOPERANGE;
+    unsigned n = num << 3, d = den >> 8;
+    if ((n >> 11) >= d)
+        return SLOPERANGE;
+    ans = 0;
+#pragma GCC unroll 11
+    for (int bit = 10; bit >= 0; bit--) {
+        if ((n >> bit) >= d) {
+            n -= d << bit;
+            ans |= 1u << bit;
+        }
+    }
+    return ans;
+#endif
 
     if (den < 512)
     {
@@ -597,7 +615,7 @@ static int SlopeDiv(unsigned int num, unsigned int den)
 }
 
 
-angle_t
+GBA_HOT angle_t
 R_PointToAngleDX
         (fixed_t x,
          fixed_t y) {

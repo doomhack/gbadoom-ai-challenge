@@ -266,9 +266,9 @@ static inline void gba_wall_column(int x, int yl, int yh, fixed_t texturemid, ui
                                    texturecolumn_t src, const lighttable_t *cmap) {
     uint32_t frac = (uint32_t)(texturemid + (yl - centery) * iscale) << 9;
     if (detailshift)
-        gba_DrawColumnLowRaw(gba_screen + yl * GBA_SCREEN_W + 2 * x, yh - yl + 1, step9, frac, src, cmap);
+        gba_DrawColumnLowRaw(gba_frame_target + yl * GBA_SCREEN_W + 2 * x, yh - yl + 1, step9, frac, src, cmap);
     else
-        gba_DrawColumnRaw(gba_screen + yl * GBA_SCREEN_W + x, yh - yl + 1, step9, frac, src, cmap);
+        gba_DrawColumnRaw(gba_frame_target + yl * GBA_SCREEN_W + x, yh - yl + 1, step9, frac, src, cmap);
 }
 
 GBA_HOT void R_RenderSegLoop(void) {

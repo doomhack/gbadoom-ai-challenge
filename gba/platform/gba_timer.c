@@ -25,13 +25,14 @@ static uint32_t read_ticks(void) {
     return ((uint32_t)hi << 16) | lo;
 }
 
-uint64_t time_us_64(void) {
+static uint64_t ticks_64(void) {
     uint32_t t = read_ticks();
     if (t < last_ticks) high_ticks++;
     last_ticks = t;
-    uint64_t ticks = ((uint64_t)high_ticks << 32) | t;
-    return (ticks * 15625u) >> 12;
+    return ((uint64_t)high_ticks << 32) | t;
 }
+
+uint64_t time_us_64(void) { return (ticks_64() * 15625u) >> 12; }
 
 uint32_t time_us_32(void) { return (uint32_t)time_us_64(); }
 
@@ -47,9 +48,9 @@ int gba_lockstep_tic;
 int I_GetTime(void) { return gba_lockstep_tic; }
 void I_Sleep(int ms) { (void)ms; gba_lockstep_tic++; }
 #else
-int I_GetTime(void) { return (int)((time_us_64() * TICRATE) / 1000000u); }
+int I_GetTime(void) { return (int)((ticks_64() * TICRATE) >> 18); }   /* 262144 ticks a second */
 void I_Sleep(int ms) { if (ms > 0) sleep_ms((uint32_t)ms); }
 #endif
-int I_GetTimeMS(void) { return (int)(time_us_64() / 1000u); }
+int I_GetTimeMS(void) { return (int)((ticks_64() * 125u) >> 15); }
 void I_WaitVBL(int count) { I_Sleep((count * 1000) / 70); }
 void I_InitTimer(void) { gba_timer_init(); }

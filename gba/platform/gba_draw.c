@@ -27,7 +27,7 @@ const lighttable_t *gba_colormaps_to_iwram(const lighttable_t *src, int size) {
 GBA_IWRAM_CODE void gba_DrawTranslatedColumn(void) {
     int count = dc_yh - dc_yl;
     if (count < 0) return;
-    uint8_t *dest = gba_screen + dc_yl * GBA_SCREEN_W + dc_x;
+    uint8_t *dest = gba_frame_target + dc_yl * GBA_SCREEN_W + dc_x;
     fixed_t fracstep = dc_iscale;
     fixed_t frac = dc_texturemid + (dc_yl - centery) * fracstep;
     const uint8_t *src = dc_source, *cmap = dc_colormap, *trans = dc_translation;
