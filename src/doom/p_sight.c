@@ -270,7 +270,11 @@ GBA_HOT boolean P_CrossBSPNode (int bspnum)
     bsp = &nodes[bspnum];
     
     // decide which side the start point is on
-#if USE_RAW_MAPNODE
+#if USE_RAW_MAPNODE && GBA_DOOM
+    // vanilla tests the node as a divline (not R_PointOnSide, which can differ next to the line)
+    const divline_t ndl = { bsp->x << FRACBITS, bsp->y << FRACBITS, bsp->dx << FRACBITS, bsp->dy << FRACBITS };
+    side = P_DivlineSide (strace.x, strace.y, &ndl);
+#elif USE_RAW_MAPNODE
     // these functions seem identical anyway
     side = R_PointOnSide(strace.x, strace.y, bsp);
 #else
@@ -284,7 +288,9 @@ GBA_HOT boolean P_CrossBSPNode (int bspnum)
 	return false;
 	
     // the partition plane is crossed here
-#if USE_RAW_MAPNODE
+#if USE_RAW_MAPNODE && GBA_DOOM
+    if (side == P_DivlineSide (t2x, t2y, &ndl))
+#elif USE_RAW_MAPNODE
     // these functions seem identical anyway
     if (side == R_PointOnSide(t2x, t2y, bsp))
 #else

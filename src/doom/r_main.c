@@ -953,6 +953,9 @@ boolean setsizeneeded;
 #if !DOOM_TINY
 int setblocks;
 int setdetail;
+#elif GBA_RENDER
+#define setblocks 10
+int setdetail;
 #else
 #define setblocks 10
 #define setdetail 0
@@ -967,6 +970,8 @@ R_SetViewSize
 #if !DOOM_TINY
     setblocks = blocks;
     setdetail = detail;
+#elif GBA_RENDER
+    setdetail = detail;     // the GBA view is always full size, but has vanilla's detail setting
 #endif
 }
 
@@ -1012,10 +1017,18 @@ void R_ExecuteSetViewSize(void) {
 #if GBA_RENDER
     {
         extern void gba_DrawColumn(void), gba_DrawTranslatedColumn(void), gba_DrawSpan(void);
-        colfunc = basecolfunc = gba_DrawColumn;
-        fuzzcolfunc = R_DrawFuzzColumn;
-        transcolfunc = gba_DrawTranslatedColumn;
-        spanfunc = gba_DrawSpan;
+        extern void gba_DrawColumnLow(void), gba_DrawSpanLow(void);
+        if (!detailshift) {
+            colfunc = basecolfunc = gba_DrawColumn;
+            fuzzcolfunc = R_DrawFuzzColumn;
+            transcolfunc = gba_DrawTranslatedColumn;
+            spanfunc = gba_DrawSpan;
+        } else {
+            colfunc = basecolfunc = gba_DrawColumnLow;
+            fuzzcolfunc = R_DrawFuzzColumnLow;
+            transcolfunc = R_DrawTranslatedColumnLow;
+            spanfunc = gba_DrawSpanLow;
+        }
     }
 #elif !NO_RDRAW
     if (!detailshift) {
@@ -1116,7 +1129,7 @@ void R_Init(void) {
 //
 // R_PointInSubsector
 //
-subsector_t *
+GBA_HOT subsector_t *
 R_PointInSubsector
         (fixed_t x,
          fixed_t y) {

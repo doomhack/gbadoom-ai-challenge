@@ -100,7 +100,7 @@ void P_AllocateThinker (thinker_t*	thinker)
 //
 // P_RunThinkers
 //
-void P_RunThinkers (void)
+GBA_HOT void P_RunThinkers (void)
 {
     thinker_t *prevthinker, *currentthinker;
 

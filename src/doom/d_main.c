@@ -210,6 +210,11 @@ boolean D_Display (void)
     }
 #endif
 
+#if GBA_RENDER
+    if (setsizeneeded)
+        R_ExecuteSetViewSize ();    // detail level changed in the menu
+#endif
+
     // save the current screen if about to wipe
     if (gamestate != wipegamestate)
     {
@@ -2175,6 +2180,9 @@ void D_DoomMain (void)
     }
 #endif
 
+#ifdef GBA_TEST_NODRAW
+    nodrawers = true;   // test builds (make TEST_NODRAW=1): game logic only, for profiling it
+#endif
 #ifdef GBA_TEST_MAP
     // test builds (make TEST_MAP=n, n = episode*10+map or a Doom II map number) start in a level,
     // like -warp

@@ -5,6 +5,7 @@
                    OR them together) from frame F for D frames (repeatable)
      -p FILE       sample the CPU program counter every 1024 cycles and write the raw samples
                    (uint32 little-endian) to FILE, for tools/harness/profile.py
+     -l FILE       with -p: also write the link register of each sample (profile.py -c FUNC shows callers)
      -P N          start sampling at frame N
      -c FILE       log presented frames: "F n" for a Mode 4/5 page flip at frame n, "C n" when the
                    picture changed (tools/harness/fps.py turns this into FPS and 1% lows)
@@ -26,6 +27,7 @@
 #include <string.h>
 
 static int g_frame;
+static FILE *g_prof_lr;   // -l file: the link register at each profile sample (callers of leaf functions)
 static FILE *g_changes;   // -c file: page flips and picture changes
 static int g_quiet;
 static int g_fatal_frames = -1; /* frames left to run after the game logs an error */
@@ -65,7 +67,10 @@ static void prof_cb(struct mTiming *timing, void *ctx, uint32_t late) {
     (void)ctx;
     struct ARMCore *cpu = g_core->cpu;
     uint32_t pc = (uint32_t)cpu->gprs[ARM_PC] - (cpu->executionMode == MODE_THUMB ? 4 : 8);
-    if (g_frame >= g_prof_start) fwrite(&pc, 4, 1, g_prof);
+    if (g_frame >= g_prof_start) {
+        fwrite(&pc, 4, 1, g_prof);
+        if (g_prof_lr) { uint32_t lr = (uint32_t)cpu->gprs[ARM_LR]; fwrite(&lr, 4, 1, g_prof_lr); }
+    }
     mTimingSchedule(timing, (struct mTimingEvent *)ctx, PROF_PERIOD - (int32_t)late);
 }
 static struct mTimingEvent prof_event = { .name = "harness profiler", .callback = prof_cb };
@@ -82,6 +87,9 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "-p") && i + 1 < argc) {
             g_prof = fopen(argv[++i], "wb");
             if (!g_prof) { perror(argv[i]); return 2; }
+        } else if (!strcmp(argv[i], "-l") && i + 1 < argc) {
+            g_prof_lr = fopen(argv[++i], "wb");
+            if (!g_prof_lr) { perror(argv[i]); return 2; }
         } else if (!strcmp(argv[i], "-P") && i + 1 < argc) {
             g_prof_start = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "-c") && i + 1 < argc) {

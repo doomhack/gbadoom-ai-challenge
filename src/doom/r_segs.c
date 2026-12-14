@@ -265,7 +265,10 @@ int no_draw_bottom;
 static inline void gba_wall_column(int x, int yl, int yh, fixed_t texturemid, uint32_t step9, fixed_t iscale,
                                    texturecolumn_t src, const lighttable_t *cmap) {
     uint32_t frac = (uint32_t)(texturemid + (yl - centery) * iscale) << 9;
-    gba_DrawColumnRaw(gba_screen + yl * GBA_SCREEN_W + x, yh - yl + 1, step9, frac, src, cmap);
+    if (detailshift)
+        gba_DrawColumnLowRaw(gba_screen + yl * GBA_SCREEN_W + 2 * x, yh - yl + 1, step9, frac, src, cmap);
+    else
+        gba_DrawColumnRaw(gba_screen + yl * GBA_SCREEN_W + x, yh - yl + 1, step9, frac, src, cmap);
 }
 
 GBA_HOT void R_RenderSegLoop(void) {
@@ -638,7 +641,7 @@ GBA_HOT void R_RenderSegLoop(void) {
 // A wall segment will be drawn
 //  between start and stop pixels (inclusive).
 //
-GBA_HOT void
+void
 R_StoreWallRange
         (int start,
          int stop) {

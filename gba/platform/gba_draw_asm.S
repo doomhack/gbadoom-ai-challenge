@@ -172,3 +172,143 @@ gba_DrawSpan:
     bx      lr
     .size gba_DrawSpan, . - gba_DrawSpan
     .ltorg
+
+@ ---------------------------------------------------------------------------------------------
+@ Low detail (vanilla's detailLevel 1): every view column is two screen pixels wide, so each
+@ pixel is written as a halfword. dc_x and ds_x1/ds_x2 count view columns (half the screen width).
+
+@ void gba_DrawColumnLowRaw(uint16_t *dest, int count, uint32_t step, uint32_t frac,
+@                           const uint8_t *src, const uint8_t *colormap)
+    .global gba_DrawColumnLowRaw
+    .type gba_DrawColumnLowRaw, %function
+gba_DrawColumnLowRaw:
+    stmfd   sp!, {r4-r6, lr}
+    ldr     r4, [sp, #16]
+    ldr     r5, [sp, #20]
+column_low_loop:                        @ r0 dest, r1 count, r2 step, r3 frac, r4 src, r5 cmap
+    ands    r12, r1, #1
+    beq     2f
+    ldrb    r6, [r4, r3, lsr #25]
+    add     r3, r3, r2
+    ldrb    r6, [r5, r6]
+    orr     r6, r6, r6, lsl #8
+    strh    r6, [r0], #SCREEN_W
+2:  movs    r1, r1, lsr #1
+    beq     4f
+3:  ldrb    r6, [r4, r3, lsr #25]
+    add     r3, r3, r2
+    ldrb    r12, [r4, r3, lsr #25]
+    add     r3, r3, r2
+    ldrb    r6, [r5, r6]
+    ldrb    r12, [r5, r12]
+    orr     r6, r6, r6, lsl #8
+    orr     r12, r12, r12, lsl #8
+    strh    r6, [r0], #SCREEN_W
+    strh    r12, [r0], #SCREEN_W
+    subs    r1, r1, #1
+    bne     3b
+4:  ldmfd   sp!, {r4-r6, lr}
+    bx      lr
+    .size gba_DrawColumnLowRaw, . - gba_DrawColumnLowRaw
+
+    .global gba_DrawColumnLow
+    .type gba_DrawColumnLow, %function
+gba_DrawColumnLow:
+    ldr     r12, =dc_yl
+    ldr     r0, [r12]
+    ldr     r12, =dc_yh
+    ldr     r1, [r12]
+    subs    r1, r1, r0
+    bxmi    lr
+    stmfd   sp!, {r4-r6, lr}
+    ldr     r12, =centery
+    ldr     r2, [r12]
+    sub     r2, r0, r2
+    ldr     r12, =dc_iscale
+    ldr     r3, [r12]
+    ldr     r12, =dc_texturemid
+    ldr     r4, [r12]
+    mla     r12, r3, r2, r4             @ frac
+    mov     r2, r3, lsl #9              @ step
+    mov     r3, r12, lsl #9
+    rsb     r0, r0, r0, lsl #4
+    ldr     r12, =gba_screen
+    add     r12, r12, r0, lsl #4
+    ldr     r0, =dc_x
+    ldr     r0, [r0]
+    add     r0, r12, r0, lsl #1         @ dest = row + 2 * dc_x
+    ldr     r12, =dc_source
+    ldr     r4, [r12]
+    ldr     r12, =dc_colormap
+    ldr     r5, [r12]
+    add     r1, r1, #1
+    b       column_low_loop
+    .size gba_DrawColumnLow, . - gba_DrawColumnLow
+    .ltorg
+
+    .global gba_DrawSpanLow
+    .type gba_DrawSpanLow, %function
+gba_DrawSpanLow:
+    stmfd   sp!, {r4-r9, lr}
+    ldr     r12, =ds_xfrac
+    ldr     r0, [r12]
+    ldr     r12, =ds_yfrac
+    ldr     r1, [r12]
+    mov     r0, r0, lsl #10
+    mov     r0, r0, lsr #16
+    mov     r1, r1, lsl #10
+    mov     r1, r1, lsr #16
+    orr     r2, r1, r0, lsl #16
+    ldr     r12, =ds_xstep
+    ldr     r0, [r12]
+    ldr     r12, =ds_ystep
+    ldr     r1, [r12]
+    mov     r0, r0, lsl #10
+    mov     r0, r0, lsr #16
+    mov     r1, r1, lsl #10
+    mov     r1, r1, lsr #16
+    orr     r3, r1, r0, lsl #16
+    ldr     r12, =ds_y
+    ldr     r0, [r12]
+    rsb     r0, r0, r0, lsl #4
+    ldr     r12, =gba_screen
+    add     r12, r12, r0, lsl #4
+    ldr     r0, =ds_x1
+    ldr     r0, [r0]
+    ldr     r1, =ds_x2
+    ldr     r1, [r1]
+    sub     r1, r1, r0
+    adds    r1, r1, #1                  @ r1 = count (view columns)
+    ble     9f
+    add     r0, r12, r0, lsl #1         @ dest, halfword aligned
+    ldr     r12, =ds_source
+    ldr     r4, [r12]
+    ldr     r12, =ds_colormap
+    ldr     r5, [r12]
+    mov     r7, #0xfc0
+    tst     r0, #2                      @ one halfword to reach word alignment
+    beq     2f
+    SPAN_PIXEL r6
+    orr     r6, r6, r6, lsl #8
+    strh    r6, [r0], #2
+    subs    r1, r1, #1
+    beq     9f
+2:  subs    r1, r1, #2
+    bmi     4f
+3:  SPAN_PIXEL r6
+    SPAN_PIXEL r8
+    orr     r6, r6, r6, lsl #8
+    orr     r6, r6, r8, lsl #16
+    orr     r6, r6, r8, lsl #24
+    str     r6, [r0], #4
+    subs    r1, r1, #2
+    bpl     3b
+4:  adds    r1, r1, #2
+    beq     9f
+    SPAN_PIXEL r6
+    orr     r6, r6, r6, lsl #8
+    strh    r6, [r0], #2
+9:  ldmfd   sp!, {r4-r9, lr}
+    bx      lr
+    .size gba_DrawSpanLow, . - gba_DrawSpanLow
+    .ltorg

@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Turn mgba_harness -p samples into a per-function profile.
-Usage: profile.py samples.bin game.elf [top_n]"""
+Usage: profile.py samples.bin game.elf [top_n]
+       profile.py -c FUNC lr.bin samples.bin game.elf [top_n]   (callers of a leaf function)"""
 import bisect, collections, os, struct, subprocess, sys
 
-samples_path, elf = sys.argv[1], sys.argv[2]
-top = int(sys.argv[3]) if len(sys.argv) > 3 else 40
+args = sys.argv[1:]
+callers_of = None
+if "-c" in args:       # -c FUNC LRFILE: who calls FUNC (by link register, so for leaf functions)
+    i = args.index("-c"); callers_of, lr_path = args[i + 1], args[i + 2]; del args[i:i + 3]
+samples_path, elf = args[0], args[1]
+top = int(args[2]) if len(args) > 2 else 40
 prefix = os.path.join(os.environ.get("DEVKITARM", "/opt/devkitpro/devkitARM"), "bin", "arm-none-eabi-")
 syms = []
 for line in subprocess.run([prefix + "nm", "-C", "-S", "--defined-only", elf], capture_output=True, text=True).stdout.splitlines():
@@ -16,6 +21,22 @@ for line in subprocess.run([prefix + "nm", "-C", "-S", "--defined-only", elf], c
 syms.sort()
 starts = [s[0] for s in syms]
 data = open(samples_path, "rb").read()
+def name_of(pc):
+    i = bisect.bisect_right(starts, pc) - 1
+    if i >= 0 and (pc < syms[i][0] + syms[i][1] or (syms[i][1] == 0 and pc < syms[i][0] + 256)):
+        return syms[i][2]
+    return "?"
+if callers_of:
+    lrs = open(lr_path, "rb").read()
+    c = collections.Counter()
+    for (pc,), (lr,) in zip(struct.iter_unpack("<I", data), struct.iter_unpack("<I", lrs)):
+        if name_of(pc & ~1) == callers_of:
+            c[name_of(lr & ~1)] += 1
+    total = sum(c.values())
+    print(f"{total} samples in {callers_of}, by caller (link register)")
+    for name, n in c.most_common(top):
+        print(f"{100.0 * n / total:6.2f}%  {name}")
+    sys.exit(0)
 counts = collections.Counter()
 for (pc,) in struct.iter_unpack("<I", data):
     i = bisect.bisect_right(starts, pc) - 1

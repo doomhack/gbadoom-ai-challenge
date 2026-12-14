@@ -1115,9 +1115,13 @@ void P_UpdateSpecials (void)
     for (int a=0;a<count_of(animdefs);a++)
     {
         const animdef_t *anim = animdefs + a;
-        for (i=anim->startname ; i<=anim->endname ; i++)
+        // same result as vanilla's per-frame (leveltime/speed + i) % numpics, with one division
+        // per animation instead of two per frame
+        int numpics = anim->endname + 1 - anim->startname;
+        int phase = (leveltime/anim->speed + anim->startname) % numpics;
+        for (i=anim->startname ; i<=anim->endname ; i++, phase = phase + 1 == numpics ? 0 : phase + 1)
         {
-            textureorflatname_t pic = anim->startname + ( (leveltime/anim->speed + i)%(anim->endname + 1 - anim->startname));
+            textureorflatname_t pic = anim->startname + phase;
             if (anim->istexture) {
                 assert(i < count_of(whd_texturetranslation));
                 whd_texturetranslation[i] = pic;

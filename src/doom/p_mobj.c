@@ -468,7 +468,7 @@ static int counter;
 //
 // P_MobjThinker
 //
-void P_MobjThinker (mobj_t* mobj)
+GBA_HOT void P_MobjThinker (mobj_t* mobj)
 {
 #if DEBUG_MOBJ
     counter++;

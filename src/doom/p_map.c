@@ -200,7 +200,7 @@ static void SpechitOverrun(line_t *ld);
 // PIT_CheckLine
 // Adjusts tmfloorz and tmceilingz as lines are contacted
 //
-boolean PIT_CheckLine (line_t* ld)
+GBA_HOT boolean PIT_CheckLine (line_t* ld)
 {
 #if !USE_RAW_MAPLINEDEF
     if (tmbbox[BOXRIGHT] <= ld->bbox[BOXLEFT]
@@ -278,7 +278,7 @@ boolean PIT_CheckLine (line_t* ld)
 //
 // PIT_CheckThing
 //
-boolean PIT_CheckThing (mobj_t* thing)
+GBA_HOT boolean PIT_CheckThing (mobj_t* thing)
 {
     fixed_t		blockdist;
     boolean		solid;
@@ -404,7 +404,7 @@ boolean PIT_CheckThing (mobj_t* thing)
 //  speciallines[]
 //  numspeciallines
 //
-boolean
+GBA_HOT boolean
 P_CheckPosition
 ( mobj_t*	thing,
   fixed_t	x,

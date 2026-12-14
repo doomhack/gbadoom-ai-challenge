@@ -41,6 +41,9 @@ extern uint8_t gba_screen[GBA_SCREEN_W * GBA_SCREEN_H];   // 8-bit frame, copied
 // vanilla dc_iscale and dc_texturemid-based frac shifted left by 9
 void gba_DrawColumnRaw(uint8_t *dest, int count, uint32_t step, uint32_t frac,
                        const uint8_t *src, const uint8_t *colormap);
+// the same for low detail: each pixel two wide (dest halfword aligned)
+void gba_DrawColumnLowRaw(uint8_t *dest, int count, uint32_t step, uint32_t frac,
+                          const uint8_t *src, const uint8_t *colormap);
 #define DRAW_STRIDE GBA_SCREEN_W
 #define VIEW_MAXWIDTH GBA_VIEWWIDTH   // size of arrays indexed by view column
 #else

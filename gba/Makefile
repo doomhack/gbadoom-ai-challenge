@@ -65,3 +65,6 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 .PHONY: all clean doom
+
+# header dependencies written by -MMD
+-include $(GAME_OBJS:.o=.d) $(PLAT_OBJS:.o=.d)
