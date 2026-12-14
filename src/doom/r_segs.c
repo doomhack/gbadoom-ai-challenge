@@ -641,7 +641,7 @@ GBA_HOT void R_RenderSegLoop(void) {
 // A wall segment will be drawn
 //  between start and stop pixels (inclusive).
 //
-void
+GBA_HOT void
 R_StoreWallRange
         (int start,
          int stop) {
