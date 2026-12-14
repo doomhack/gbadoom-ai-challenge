@@ -1160,6 +1160,9 @@ void G_Ticker (void)
     { 
       case GS_LEVEL:
 	P_Ticker ();
+#if TEST_DEMOTRACE
+	{ extern int prndindex; if (demoplayback && players[consoleplayer].mo) printf("TT %d %d %d %d %d\n", leveltime, prndindex, players[consoleplayer].mo->xy.x, players[consoleplayer].mo->xy.y, players[consoleplayer].mo->z); }
+#endif
 #if DOOM_TINY
     if (!pre_wipe_state)
 #endif

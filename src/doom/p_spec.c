@@ -1111,6 +1111,25 @@ void P_UpdateSpecials (void)
 		flattranslation[i] = pic;
 	}
     }
+#elif GBA_RENDER
+    {
+        // vanilla: translation[basepic+k] = basepic + (leveltime/speed + basepic+k) % numpics, applied through
+        // the game's numbering of vanilla pictures basepic..basepic+numpics-1 (pic[] in the GBAG blob)
+        extern int gba_numanims;
+        extern const uint8_t *gba_anims;
+        const uint8_t *a = gba_anims;
+        for (int n = 0; n < gba_numanims; n++) {
+            int istexture = a[0], speed = a[1];
+            int numpics = a[2] | (a[3] << 8);
+            int basepic = a[4] | (a[5] << 8);
+            const uint8_t *pics = a + 6;
+            uint16_t *trans = istexture ? gba_texturetranslation : gba_flattranslation;
+            int phase = (leveltime/speed + basepic) % numpics;
+            for (int k = 0; k < numpics; k++, phase = phase + 1 == numpics ? 0 : phase + 1)
+                trans[pics[2*k] | (pics[2*k+1] << 8)] = pics[2*phase] | (pics[2*phase+1] << 8);
+            a += (6 + 2 * numpics + 3) & ~3;
+        }
+    }
 #else
     for (int a=0;a<count_of(animdefs);a++)
     {

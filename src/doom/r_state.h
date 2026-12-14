@@ -50,6 +50,13 @@ extern flatnum_t*	flattranslation;
 extern texnum_t*		texturetranslation;
 #define flat_translation(f) flattranslation[f]
 #define texture_translation(t) texturetranslation[t]
+#elif GBA_RENDER
+// GBA: vanilla-style translation tables over every texture and flat (game numbering), filled from the
+// GBAG blob's animation list, so animations run through TEXTURE1/2 order exactly as vanilla does
+extern uint16_t *gba_texturetranslation;
+extern uint16_t *gba_flattranslation;
+#define flat_translation(f) gba_flattranslation[f]
+#define texture_translation(t) gba_texturetranslation[t]
 #else
 // note these are actually smaller types the flatnum_t/textnum_t as all the translatable flats/textures
 // have been moved to the beginning (i.e. < 256)

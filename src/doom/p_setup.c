@@ -116,7 +116,7 @@ static int      totallines;
 // Blockmap size.
 cardinal_t		bmapwidth;
 cardinal_t		bmapheight;	// size in mapblocks
-#if !USE_WHD
+#if !USE_WHD || GBA_RENDER
 rowad_const short*		blockmap;	// int for larger maps
 #else
 byte *blockmap_whd;
@@ -733,7 +733,8 @@ void P_LoadBlockMap (int lump)
 #endif
     blockmaplump = W_CacheLumpNum(lump, PU_LEVEL);
 #endif
-#if !USE_WHD
+#if !USE_WHD || GBA_RENDER
+    // GBA: whd_gen keeps the vanilla BLOCKMAP layout (linedefs renumbered), read in place from ROM
     blockmap = blockmaplump + 4;
 #else
     blockmap_whd = (uint8_t *)(blockmaplump + 4);

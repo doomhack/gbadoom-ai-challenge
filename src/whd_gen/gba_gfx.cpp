@@ -17,6 +17,11 @@
  *   colormap    the COLORMAP lump
  *   lumps       numlumps x { char name[8], u32 offset }: every patch-shaped lump (status bar, menus, fullscreen
  *               pictures...) by WAD lump number; offset 0 means not stored
+ *   anims       numanims x { u8 istexture, u8 speed, u16 numpics, u16 basepic, u16 pic[numpics] } (each padded to
+ *               4 bytes): vanilla P_InitPicAnims's animations, in vanilla order. basepic is the vanilla number of
+ *               the first picture (it sets the animation phase) and pic[] lists the game's numbers for vanilla
+ *               numbers basepic..basepic+numpics-1, so an animation runs through whatever textures sit between
+ *               its first and last one in TEXTURE1/2 order, as vanilla does (Plutonia and TNT rely on this)
  *
  * Texture numbers follow whd_gen's reindexing (special textures first), so the blob is written by whd_gen
  * itself, from a copy of the WAD taken before any lump is converted.
@@ -31,7 +36,7 @@
 #include <vector>
 #include "wad.h"
 
-#define GBAG_VERSION 1
+#define GBAG_VERSION 2
 
 namespace {
 struct blob {
@@ -244,6 +249,62 @@ void write_gba_gfx(wad &orig, const std::map<std::string, int> &tex_numbers, int
     }
     printf("GBA gfx: %d other patch lumps stored, lump table of %d\n", npatch, numlumps);
 
+    // --- animated flats and textures, P_InitPicAnims style (Chocolate Doom's animdefs order) ---
+    static const struct { bool istexture; const char *end, *start; int speed; } animdefs[] = {
+        {false, "nukage3", "nukage1", 8}, {false, "fwater4", "fwater1", 8}, {false, "swater4", "swater1", 8},
+        {false, "lava4", "lava1", 8}, {false, "blood3", "blood1", 8},
+        {false, "rrock08", "rrock05", 8}, {false, "slime04", "slime01", 8}, {false, "slime08", "slime05", 8},
+        {false, "slime12", "slime09", 8},
+        {true, "blodgr4", "blodgr1", 8}, {true, "sladrip3", "sladrip1", 8}, {true, "blodrip4", "blodrip1", 8},
+        {true, "firewall", "firewala", 8}, {true, "gstfont3", "gstfont1", 8}, {true, "firelava", "firelav3", 8},
+        {true, "firemag3", "firemag1", 8}, {true, "fireblu2", "fireblu1", 8}, {true, "rockred3", "rockred1", 8},
+        {true, "bfall4", "bfall1", 8}, {true, "sfall4", "sfall1", 8}, {true, "wfall4", "wfall1", 8},
+        {true, "dbrain4", "dbrain1", 8},
+    };
+    b.align4();
+    uint32_t anim_table = (uint32_t)b.pos();
+    int numanims = 0;
+    int fstart = orig.get_lump_index("f_start");
+    auto vanilla_tex = [&](const char *name) {
+        for (size_t i = 0; i < defs.size(); i++) if (defs[i].name == name) return (int)i;
+        return -1;
+    };
+    for (auto &a : animdefs) {
+        int base, last;
+        if (a.istexture) {
+            base = vanilla_tex(a.start);
+            if (base < 0) continue; // different episode / game
+            last = vanilla_tex(a.end);
+            if (last < 0) throw std::runtime_error(std::string("gba_gfx: R_TextureNumForName: ") + a.end + " not found");
+        } else {
+            int sl = orig.get_lump_index(a.start);
+            if (sl < 0) continue;
+            int el = orig.get_lump_index(a.end);
+            if (el < 0) throw std::runtime_error(std::string("gba_gfx: R_FlatNumForName: ") + a.end + " not found");
+            base = sl - fstart - 1;
+            last = el - fstart - 1;
+        }
+        int numpics = last - base + 1;
+        if (numpics < 2) throw std::runtime_error(std::string("gba_gfx: P_InitPicAnims: bad cycle from ") + a.start + " to " + a.end);
+        b.d.push_back(a.istexture);
+        b.d.push_back(a.speed);
+        b.u16(numpics);
+        b.u16(base);
+        for (int k = 0; k < numpics; k++) {
+            int pic = base + k;
+            if (a.istexture) {
+                auto it = tex_numbers.find(defs[pic].name);
+                if (it == tex_numbers.end()) throw std::runtime_error("gba_gfx: animated texture missing from index");
+                pic = it->second;
+            }
+            b.u16(pic);
+        }
+        b.align4();
+        if (numpics > 4)
+            printf("GBA gfx: animation %s..%s runs through %d pictures\n", a.start, a.end, numpics);
+        numanims++;
+    }
+
     b.put32(0, 'G' | ('B' << 8) | ('A' << 16) | ('G' << 24));
     b.put32(4, GBAG_VERSION);
     b.put32(8, numtextures);
@@ -256,6 +317,8 @@ void write_gba_gfx(wad &orig, const std::map<std::string, int> &tex_numbers, int
     b.put32(36, (uint32_t)b.d.size());
     b.put32(40, numlumps);
     b.put32(44, lump_table);
+    b.put32(48, numanims);
+    b.put32(52, anim_table);
 
     FILE *f = fopen(filename, "wb");
     if (!f) throw std::runtime_error(std::string("gba_gfx: cannot write ") + filename);
