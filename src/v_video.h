@@ -91,6 +91,7 @@ void V_DrawPatch(int x, int y, vpatch_handle_large_t patch);
 // GBA: draw a raw patch by WAD lump number (320x200 coordinates, scaled to the 240x160 screen)
 void V_DrawLumpPatch(int x, int y, int lumpnum);
 void V_DrawLumpPatchFlags(int x, int y, int lumpnum, int repeat, int flipped);
+void V_DrawTiledFlat(const byte *flat);  // full screen, 64x64 flat tiled at 320x200 scale
 void V_GbaStatusBarBegin(void);  // bracket ST_Drawer: unchanged status bars are copied from a cache
 void V_GbaStatusBarEnd(void);
 #endif

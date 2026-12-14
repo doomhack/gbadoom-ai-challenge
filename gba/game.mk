@@ -23,3 +23,11 @@ $(BUILD)/game/%.o: $(SRC)/%.c
 $(BUILD)/game/%.o: $(SRC)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(GAME_CFLAGS) -std=gnu++17 -fno-exceptions -fno-rtti -c $< -o $@
+
+# test builds: make BUILD=build-test TEST_MAP=11 TEST_EXIT=70 (see d_main.c / g_game.c)
+ifdef TEST_MAP
+GAME_CFLAGS += -DGBA_TEST_MAP=$(TEST_MAP)
+endif
+ifdef TEST_EXIT
+GAME_CFLAGS += -DGBA_TEST_EXIT=$(TEST_EXIT)
+endif

@@ -923,6 +923,20 @@ void V_DrawLumpPatch(int x, int y, int lumpnum) {
     V_DrawLumpPatchFlags(x, y, lumpnum, 0, 0);
 }
 
+// source pixel shown at each screen column / row (the inverse of the mapping above)
+static inline int gba_src_x(int sx) { static const uint8_t f[3] = { 0, 2, 3 }; return (sx / 3) * 4 + f[sx % 3]; }
+static inline int gba_src_y(int sy) { static const uint8_t f[4] = { 0, 2, 3, 4 }; return (sy / 4) * 5 + f[sy % 4]; }
+
+// The whole screen tiled with a 64x64 flat (finale text background), as vanilla tiles 320x200.
+void V_DrawTiledFlat(const byte *flat) {
+    uint8_t *dest = gba_screen;
+    for (int sy = 0; sy < GBA_SCREEN_H; sy++) {
+        const byte *row = flat + ((gba_src_y(sy) & 63) << 6);
+        for (int sx = 0; sx < GBA_SCREEN_W; sx++)
+            *dest++ = row[gba_src_x(sx) & 63];
+    }
+}
+
 static void gba_fill(int x, int y, int w, int h, int c) {
     int x0 = gba_sx(x), x1 = gba_sx(x + w), y0 = gba_sy(y), y1 = gba_sy(y + h);
     if (x1 == x0 && w > 0) x1++;

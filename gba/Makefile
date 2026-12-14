@@ -18,7 +18,7 @@ OBJCOPY := $(PREFIX)objcopy
 ARCH    := -mcpu=arm7tdmi -mtune=arm7tdmi -mthumb -mthumb-interwork
 CFLAGS  := $(ARCH) -O2 -Wall -Wextra -ffreestanding -fno-strict-aliasing -std=gnu11
 LDFLAGS := $(ARCH) -nostartfiles -T gba.ld -Wl,--gc-sections $(SPECS)
-BUILD   := build
+BUILD   ?= build
 SRCS    := $(wildcard src/*.c)
 OBJS    := $(BUILD)/crt0.o $(SRCS:src/%.c=$(BUILD)/%.o)
 
@@ -30,16 +30,16 @@ WHD     ?= ../wads/doom1.whd
 GFX     ?= $(WHD:.whd=.gfx)
 include game.mk
 PLAT_C  := $(wildcard platform/*.c)
-PLAT_OBJS := $(PLAT_C:platform/%.c=$(BUILD)/plat/%.o) $(BUILD)/plat/gba_div.o $(BUILD)/plat/gba_draw_asm.o $(BUILD)/plat/gba_whd.o
+PLAT_ASM := $(filter-out platform/gba_whd.S,$(wildcard platform/*.S))
+PLAT_OBJS := $(PLAT_C:platform/%.c=$(BUILD)/plat/%.o) $(PLAT_ASM:platform/%.S=$(BUILD)/plat/%.o) $(BUILD)/plat/gba_whd.o
 WRAP    := -Wl,--wrap=malloc,--wrap=calloc,--wrap=free,--wrap=realloc
 doom: $(BUILD)/doom.gba
+# the build flags live in these files: rebuild everything when they change
+$(GAME_OBJS) $(PLAT_OBJS): game_defs.mk game.mk
 $(BUILD)/plat/%.o: platform/%.c $(wildcard platform/*.h platform/*.inc)
 	@mkdir -p $(dir $@)
 	$(CC) $(GAME_CFLAGS) -std=gnu11 -c $< -o $@
-$(BUILD)/plat/gba_div.o: platform/gba_div.S
-	@mkdir -p $(dir $@)
-	$(CC) $(ARCH) -c $< -o $@
-$(BUILD)/plat/gba_draw_asm.o: platform/gba_draw_asm.S
+$(BUILD)/plat/%.o: platform/%.S
 	@mkdir -p $(dir $@)
 	$(CC) $(ARCH) -c $< -o $@
 $(BUILD)/plat/gba_whd.o: platform/gba_whd.S $(WHD) $(GFX)

@@ -6,8 +6,11 @@
      -p FILE       sample the CPU program counter every 1024 cycles and write the raw samples
                    (uint32 little-endian) to FILE, for tools/harness/profile.py
      -P N          start sampling at frame N
+     -c FILE       write the number of every frame whose picture differs from the previous one
      -q            hide mGBA log output below warning level, except the game's debug printf
    The run stops early, two frames after the game logs an error (I_Error, panic, assert).
+   Build: gcc -O2 <mgba C_DEFINES from build/CMakeFiles/mgba.dir/flags.make> mgba_harness.c -I<mgba>/include
+   -I<mgba>/build/include -I<mgba>/src -L<mgba>/build -lmgba (the defines must match libmgba).
    The game's printf output (mGBA debug registers) is printed to stdout with a frame number. */
 #include <mgba/core/core.h>
 #include <mgba/core/config.h>
@@ -20,6 +23,7 @@
 #include <string.h>
 
 static int g_frame;
+static FILE *g_changes;   // -c file: number of every frame whose picture differs from the previous one
 static int g_quiet;
 static int g_fatal_frames = -1; /* frames left to run after the game logs an error */
 
@@ -77,6 +81,9 @@ int main(int argc, char **argv) {
             if (!g_prof) { perror(argv[i]); return 2; }
         } else if (!strcmp(argv[i], "-P") && i + 1 < argc) {
             g_prof_start = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "-c") && i + 1 < argc) {
+            g_changes = fopen(argv[++i], "w");
+            if (!g_changes) { perror(argv[i]); return 2; }
         } else if (!strcmp(argv[i], "-q")) g_quiet = 1;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -106,6 +113,14 @@ int main(int argc, char **argv) {
         core->setKeys(core, held);
         core->runFrame(core);
         if (g_fatal_frames >= 0 && g_fatal_frames-- == 0) { g_frame++; break; }
+        if (g_changes) {
+            static color_t *prev;
+            if (!prev) prev = calloc((size_t)w * h, sizeof(color_t));
+            if (memcmp(prev, buf, (size_t)w * h * sizeof(color_t))) {
+                fprintf(g_changes, "%d\n", g_frame);
+                memcpy(prev, buf, (size_t)w * h * sizeof(color_t));
+            }
+        }
         for (int s = 0; s < nshots; s++)
             if (shots[s] == g_frame) {
                 snprintf(path, sizeof path, "%s_%d.ppm", argv[3], g_frame);
@@ -116,6 +131,7 @@ int main(int argc, char **argv) {
     save_ppm(path, buf, w, h);
     fprintf(stderr, "ran %d frames, %ux%u, last frame in %s\n", frames, w, h, path);
     if (g_prof) fclose(g_prof);
+    if (g_changes) fclose(g_changes);
     core->deinit(core);
     return 0;
 }

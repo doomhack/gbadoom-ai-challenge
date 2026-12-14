@@ -485,8 +485,42 @@ boolean D_GrabMouseCallback(void)
 //
 //  D_RunFrame
 //
+#if GBA_RENDER
+void gba_wipe_start(void);
+boolean gba_wipe_melt(int ticks);
+#endif
+
 void D_RunFrame()
 {
+#if GBA_RENDER
+    // vanilla's frame loop with the melt done by the GBA video code (gba_video.c)
+    static int wipestart;
+    static boolean wipe;
+    if (wipe)
+    {
+        int nowtime, tics;
+        do
+        {
+            nowtime = I_GetTime ();
+            tics = nowtime - wipestart;
+        } while (tics <= 0);
+        wipestart = nowtime;
+        wipe = !gba_wipe_melt(tics);
+        return;
+    }
+    I_StartFrame ();
+    TryRunTics (); // will run at least one tic
+    S_UpdateSounds (players[consoleplayer].mo);// move positional sounds
+    if (screenvisible && !nodrawers)
+    {
+        if ((wipe = D_Display ()))
+        {
+            gba_wipe_start();
+            wipestart = I_GetTime () - 1;
+        }
+    }
+    return;
+#endif
 #if !DOOM_TINY
     int nowtime;
     int tics;
@@ -2141,6 +2175,18 @@ void D_DoomMain (void)
     }
 #endif
 
+#ifdef GBA_TEST_MAP
+    // test builds (make TEST_MAP=n, n = episode*10+map or a Doom II map number) start in a level,
+    // like -warp
+    autostart = true;
+    if (gamemode == commercial)
+        startmap = GBA_TEST_MAP;
+    else
+    {
+        startepisode = GBA_TEST_MAP / 10;
+        startmap = GBA_TEST_MAP % 10;
+    }
+#endif
     if (gameaction != ga_loadgame )
     {
 	if (autostart || netgame)

@@ -30,6 +30,8 @@
 #include "doom/f_wipe.h"
 #include "doom/hu_stuff.h"
 #include "doom/m_menu.h"
+#include "doom/r_state.h"
+#include "m_random.h"
 #include "picodoom.h"
 
 #define REG_DMA3SAD   REG32(0x040000D4)
@@ -68,11 +70,13 @@ static volatile uint8_t flip_pending;     // a finished page waits for VBlank
 static volatile uint8_t palette_pending;
 static int8_t next_pal = 0;
 volatile uint32_t gba_vblank_count;
+void gba_input_vblank(void);
 
 GBA_IWRAM_CODE static void vblank_isr(void) {
     uint16_t flags = REG_IF;
     if (flags & IRQ_VBLANK) {
         gba_vblank_count++;
+        gba_input_vblank();
         if (flip_pending) {
             shown_page ^= 1;
             REG_DISPCNT = DCNT_MODE4 | DCNT_BG2 | (shown_page ? DCNT_PAGE : 0);
@@ -129,16 +133,19 @@ static void build_palette(int pal) {
 }
 
 /* ---- frame-rate log for the test harness: one line every 64 presented frames ---- */
-static uint32_t stat_frames, stat_start_us, stat_present_us;
+static uint32_t stat_frames, stat_start_us, stat_present_us, stat_draw_us, draw_start_us;
 static void frame_stats(uint32_t present_us) {
     uint32_t now = (uint32_t)time_us_64();
     stat_present_us += present_us;
+    stat_draw_us += now - draw_start_us;
     if (++stat_frames == 64) {
         uint32_t dt = now - stat_start_us;
-        printf("FPS %lu.%02lu tic=%d present=%lums/frame\n", (unsigned long)(6400000000ull / dt / 100),
-               (unsigned long)(6400000000ull / dt % 100), gametic, (unsigned long)(stat_present_us / 64000));
+        printf("FPS %lu.%02lu tic=%d draw=%lums present=%lums per frame\n", (unsigned long)(6400000000ull / dt / 100),
+               (unsigned long)(6400000000ull / dt % 100), gametic, (unsigned long)(stat_draw_us / 64000),
+               (unsigned long)(stat_present_us / 64000));
         stat_frames = 0;
         stat_present_us = 0;
+        stat_draw_us = 0;
         stat_start_us = now;
     }
 }
@@ -163,15 +170,87 @@ static void present_frame(void) {
 void pd_init(void) {}
 
 void pd_begin_frame(void) {
+    draw_start_us = (uint32_t)time_us_64();
     reset_framedrawables();
 }
 
 void pd_end_frame(int wipe) {
-    (void)wipe; // TODO: screen melt
     if (gamestate == GS_LEVEL && gametic) HU_Drawer();
     M_Drawer();
     if (pre_wipe_state == PRE_WIPE_EXTRA_FRAME_NEEDED) pre_wipe_state = PRE_WIPE_EXTRA_FRAME_DONE;
-    present_frame();
+    if (!wipe) present_frame();   // a wipe keeps showing the old frame: gba_wipe_start() takes over
+}
+
+/* ---- vanilla's screen melt (f_wipe.c wipe_initMelt / wipe_doMelt) ----
+ * The start screen is the frame still on display, the end screen the new frame in gba_screen. Each
+ * step composes the melted picture straight into the hidden VRAM page, two pixels per halfword write.
+ * The melt runs in vanilla's 320x200 coordinates (160 two-pixel columns, the same M_Random offsets)
+ * and is scaled to 240x160 as it is drawn. The start screen is kept in the visplane array, which the
+ * renderer does not use while a wipe runs (it is rebuilt each frame). */
+static int16_t melt_y[SCREENWIDTH];
+#define MELT_START ((uint8_t *)visplanes)
+
+void gba_wipe_start(void) {
+    _Static_assert(sizeof(visplane_t) * MAXVISPLANES >= GBA_SCREEN_W * GBA_SCREEN_H, "melt buffer");
+    while (flip_pending) {}
+    REG_DMA3SAD = (uint32_t)MODE4_PAGE(shown_page);
+    REG_DMA3DAD = (uint32_t)MELT_START;
+    REG_DMA3CNT = DMA_ENABLE | DMA_32 | (GBA_SCREEN_W * GBA_SCREEN_H / 4);
+    melt_y[0] = -(M_Random() % 16);
+    for (int i = 1; i < SCREENWIDTH; i++) {
+        int r = (M_Random() % 3) - 1;
+        int y = melt_y[i - 1] + r;
+        if (y > 0) y = 0;
+        else if (y == -16) y = -15;
+        melt_y[i] = (int16_t)y;
+    }
+}
+
+GBA_IWRAM_CODE static void melt_compose(volatile uint16_t *dst, const uint8_t *rows) {
+    for (int p = 0; p < GBA_SCREEN_W / 2; p++, dst++) {
+        int ya = rows[2 * p], yb = rows[2 * p + 1];
+        const uint8_t *end = gba_screen + 2 * p, *start = MELT_START + 2 * p;
+        volatile uint16_t *d = dst;
+        for (int y = 0; y < GBA_SCREEN_H; y++, d += GBA_SCREEN_W / 2) {
+            int a = y < ya ? end[y * GBA_SCREEN_W] : start[(y - ya) * GBA_SCREEN_W];
+            int b = y < yb ? end[y * GBA_SCREEN_W + 1] : start[(y - yb) * GBA_SCREEN_W + 1];
+            *d = (uint16_t)(a | (b << 8));
+        }
+    }
+}
+
+/* Advances the melt by ticks and shows it. Returns true when it is finished. */
+boolean gba_wipe_melt(int ticks) {
+    boolean done = true;
+    const int width = SCREENWIDTH / 2, height = SCREENHEIGHT;
+    while (ticks--) {
+        for (int i = 0; i < width; i++) {
+            if (melt_y[i] < 0) {
+                melt_y[i]++;
+                done = false;
+            } else if (melt_y[i] < height) {
+                int dy = melt_y[i] < 16 ? melt_y[i] + 1 : 8;
+                if (melt_y[i] + dy >= height) dy = height - melt_y[i];
+                melt_y[i] += dy;
+                done = false;
+            }
+        }
+    }
+    /* per GBA column: how many rows of the new frame show at its top */
+    uint8_t rows[GBA_SCREEN_W];
+    for (int x = 0; x < GBA_SCREEN_W; x++) {
+        int y = melt_y[(x * 4 / 3) / 2];
+        rows[x] = (uint8_t)(y <= 0 ? 0 : (y * GBA_SCREEN_H + SCREENHEIGHT - 1) / SCREENHEIGHT);
+    }
+    while (flip_pending) {}
+    melt_compose((volatile uint16_t *)MODE4_PAGE(shown_page ^ 1), rows);
+    if (next_pal >= 0) {
+        build_palette(next_pal);
+        next_pal = -1;
+        palette_pending = 1;
+    }
+    flip_pending = 1;
+    return done;
 }
 
 void pd_end_save_pause(void) {}

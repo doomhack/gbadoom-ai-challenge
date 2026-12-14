@@ -968,6 +968,11 @@ void G_Ticker (void)
     int		i;
     int		buf; 
     ticcmd_t*	cmd;
+#ifdef GBA_TEST_EXIT
+    // test builds (make TEST_EXIT=n): leave each level after n tics, to reach intermissions and finales
+    if (gamestate == GS_LEVEL && !demoplayback && leveltime == GBA_TEST_EXIT && gameaction == ga_nothing)
+        G_ExitLevel ();
+#endif
 
     // do player reborns if needed
     for (i=0 ; i<MAXPLAYERS ; i++) 
