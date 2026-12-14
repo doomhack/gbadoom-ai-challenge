@@ -10,6 +10,9 @@ MEMORY {
   rom   : ORIGIN = 0x08000000, LENGTH = 32M
   iwram : ORIGIN = 0x03000000, LENGTH = 32K - 0x1000
   ewram : ORIGIN = 0x02000000, LENGTH = 256K
+  /* OBJ tile VRAM after the COLORMAP copy (34 * 256 bytes at 0x06014000), unused in Mode 4.
+     16/32-bit accesses only (no byte writes); 16-bit reads cost 1 cycle, 32-bit 2. */
+  vram  : ORIGIN = 0x06016200, LENGTH = 0x1E00
 }
 SECTIONS {
   .text : {
@@ -36,10 +39,19 @@ SECTIONS {
     __bss_start = .;
     *(.iwram_bss .iwram_bss.*)
     /* Hot renderer state (EWRAM costs 6 cycles per word, IWRAM 1) */
-    *(.bss.gba_frame_target .bss.floorclip .bss.ceilingclip .bss.spanstart .bss.yslope .bss.dc_* .bss.ds_* .bss.dscount .bss.dccount .bss.viewx .bss.viewy .bss.viewz .bss.viewangle .bss.viewcos .bss.viewsin .bss.viewplayer .bss.viewwidth .bss.viewheight .bss.viewwindowx .bss.viewwindowy .bss.centerx .bss.centery .bss.centerxfrac .bss.centeryfrac .bss.projection .bss.detailshift .bss.extralight .bss.fixedcolormap .bss.validcount .bss.framecount .bss.clipangle .bss.colfunc .bss.spanfunc .bss.basecolfunc .bss.fuzzcolfunc .bss.transcolfunc .bss.fuzzpos .bss.basexscale .bss.baseyscale .bss.planeheight .bss.planezlight .bss.floorplane .bss.ceilingplane .bss.lastvisplane .bss.lastopening .bss.flat_cached.* .bss.rw_* .bss.worldtop .bss.worldbottom .bss.worldhigh .bss.worldlow .bss.pixhigh .bss.pixlow .bss.pixhighstep .bss.pixlowstep .bss.topfrac .bss.topstep .bss.bottomfrac .bss.bottomstep .bss.toptexture .bss.bottomtexture .bss.midtexture .bss.maskedtexture .bss.maskedtexturecol .bss.markfloor .bss.markceiling .bss.segtextured .bss.walllights .bss.curline .bss.frontsector .bss.backsector .bss.sidedef .bss.linedef .bss.ds_p .bss.newend .bss.sprtopscreen .bss.spryscale .bss.mfloorclip .bss.mceilingclip .bss.spritelights .bss.vissprite_p .bss.pspritescale .bss.pspriteiscale .bss.colormaps .bss.textureheight .bss.gba_flat_table .bss.gba_tex_table .bss.gba_sprite_table .bss.gba_lump_table)
+    *(.bss.dc_* .bss.ds_* .bss.dscount .bss.dccount .bss.viewx .bss.viewy .bss.viewz .bss.viewangle .bss.viewcos .bss.viewsin .bss.viewplayer .bss.viewwidth .bss.viewheight .bss.viewwindowx .bss.viewwindowy .bss.centerx .bss.centery .bss.centerxfrac .bss.centeryfrac .bss.projection .bss.detailshift .bss.extralight .bss.fixedcolormap .bss.validcount .bss.framecount .bss.clipangle .bss.colfunc .bss.spanfunc .bss.basecolfunc .bss.fuzzcolfunc .bss.transcolfunc .bss.fuzzpos .bss.basexscale .bss.baseyscale .bss.planeheight .bss.planezlight .bss.floorplane .bss.ceilingplane .bss.lastvisplane .bss.lastopening .bss.flat_cached.* .bss.rw_* .bss.worldtop .bss.worldbottom .bss.worldhigh .bss.worldlow .bss.pixhigh .bss.pixlow .bss.pixhighstep .bss.pixlowstep .bss.topfrac .bss.topstep .bss.bottomfrac .bss.bottomstep .bss.toptexture .bss.bottomtexture .bss.midtexture .bss.maskedtexture .bss.maskedtexturecol .bss.markfloor .bss.markceiling .bss.segtextured .bss.walllights .bss.curline .bss.frontsector .bss.backsector .bss.sidedef .bss.linedef .bss.ds_p .bss.newend .bss.sprtopscreen .bss.spryscale .bss.mfloorclip .bss.mceilingclip .bss.spritelights .bss.vissprite_p .bss.pspritescale .bss.pspriteiscale .bss.colormaps .bss.textureheight .bss.gba_flat_table .bss.gba_tex_table .bss.gba_sprite_table .bss.gba_lump_table)
     . = ALIGN(4);
     __bss_end = .;
   } > iwram
+
+  /* renderer arrays read every column or span; never written a byte at a time. Zeroed by main(). */
+  .vram_bss (NOLOAD) : ALIGN(4) {
+    __vram_bss_start = .;
+    *(.bss.floorclip .bss.ceilingclip .bss.spanstart .bss.yslope .bss.xtoviewangle)
+    *(.bss.cachedheight .bss.cacheddistance .bss.cachedxstep .bss.cachedystep)
+    . = ALIGN(4);
+    __vram_bss_end = .;
+  } > vram
 
   .ewram : ALIGN(4) {
     __ewram_start = .;

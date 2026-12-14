@@ -7,7 +7,10 @@ void D_DoomMain(void);
 
 void gba_timer_init(void);
 
+extern uint32_t __vram_bss_start[], __vram_bss_end[];
+
 int main(void) {
+    for (uint32_t *p = __vram_bss_start; p < __vram_bss_end; p++) *p = 0;
     /* ROM waitstates 3/1 with prefetch are set in crt0. */
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);

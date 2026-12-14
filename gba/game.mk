@@ -40,3 +40,5 @@ endif
 ifdef TEST_LOCKSTEP
 GAME_CFLAGS += -DGBA_TEST_LOCKSTEP=1
 endif
+# extra compiler flags for experiments, e.g. EXTRA_CFLAGS=-g for profile.py line attribution
+GAME_CFLAGS += $(EXTRA_CFLAGS)

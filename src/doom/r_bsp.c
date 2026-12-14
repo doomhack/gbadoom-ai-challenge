@@ -550,7 +550,7 @@ void R_RenderBSPNode (int bspnum, node_coord_t *bbox)
         return;
     }
 
-#if PICO_ON_DEVICE
+#if PICO_ON_DEVICE && !GBA_DOOM
     static int t0;
     uint32_t t = time_us_32();
     if ((t - t0) > 3000) {
