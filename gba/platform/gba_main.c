@@ -22,8 +22,15 @@ int main(void) {
     {
         /* the last word of the ROM: catches flashcarts that do not map all of a large ROM */
         extern const volatile uint32_t gba_data_trailer;
-        if (gba_data_trailer != 0x444e4547)
-            I_Error("ROM end at %p unreadable (%08lx)", (const void *)&gba_data_trailer, (unsigned long)gba_data_trailer);
+        if (gba_data_trailer != 0x444e4547) {
+            const volatile uint32_t *end = &gba_data_trailer;
+            I_Error("This cart does not map the whole ROM.\nROM end %p reads %08lx (want 444e4547).\n"
+                    "end-16MB: %08lx\n9000000: %08lx\n8000000: %08lx\n9800000: %08lx\n8800000: %08lx",
+                    (const void *)end, (unsigned long)*end,
+                    (unsigned long)*(const volatile uint32_t *)((uintptr_t)end - 0x1000000),
+                    (unsigned long)*(const volatile uint32_t *)0x09000000, (unsigned long)*(const volatile uint32_t *)0x08000000,
+                    (unsigned long)*(const volatile uint32_t *)0x09800000, (unsigned long)*(const volatile uint32_t *)0x08800000);
+        }
     }
     gba_timer_init();
     D_DoomMain();

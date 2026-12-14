@@ -51,9 +51,29 @@ struct _reent;
 int _write_r(struct _reent *r, int fd, const void *buf, size_t len) { (void)r; return _write(fd, buf, (int)len); }
 
 /* ---- fatal errors: log, then show a red screen and halt ---- */
+#include "gba_font.h"
+static void gba_fatal_text(const char *s) {
+    int x = 4, y = 4;
+    for (; *s && y + 11 <= 160; s++) {
+        int c = (unsigned char)*s;
+        if (c == '\n' || x + 7 > 236) { x = 4; y += 12; if (c == '\n') continue; }
+        if (c < 32 || c > 127) c = '?';
+        const unsigned char *g = gba_font7x11[c - 32];
+        for (int r = 0; r < 11; r++)
+            for (int b = 0; b < 7; b++)
+                if (g[r] >> b & 1) VRAM[(y + r) * 240 + x + b] = 0x7FFF;
+        x += 7;
+    }
+}
+
 static void __attribute__((noreturn)) gba_fatal(const char *fmt, va_list ap) {
-    static char msg[200];
+    static char msg[400];
     vsnprintf(msg, sizeof(msg), fmt, ap);
+    /* show the message on screen first (real hardware has no log), then log it for mGBA */
+    REG_IME = 0;
+    REG_DISPCNT = DCNT_MODE3 | DCNT_BG2;
+    for (int i = 0; i < 240 * 160; i++) VRAM[i] = 0x0010;
+    gba_fatal_text(msg);
     mgba_log_line(msg, (int)strlen(msg), 1 /* error */);
     /* crude backtrace: ROM code addresses found on the stack (resolve with addr2line) */
     {
@@ -68,9 +88,6 @@ static void __attribute__((noreturn)) gba_fatal(const char *fmt, va_list ap) {
         }
         mgba_log_line(msg, n, 1);
     }
-    REG_IME = 0;
-    REG_DISPCNT = DCNT_MODE3 | DCNT_BG2;
-    for (int i = 0; i < 240 * 160; i++) VRAM[i] = 0x001F;
     for (;;) {}
 }
 
