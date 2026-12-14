@@ -14,7 +14,7 @@ GAME_CXX :=
 
 GAME_INC := -Ishim -Iplatform -I$(SRC) -I$(SRC)/doom -I$(SRC)/adpcm-xq -I$(SRC)/pico -include pico.h
 GAME_OBJS := $(GAME_C:%.c=$(BUILD)/game/%.o) $(GAME_CXX:%.cpp=$(BUILD)/game/%.o)
-GAME_CFLAGS := $(ARCH) -O2 -ffunction-sections -fdata-sections -fno-common $(GAME_INC) $(GAME_DEFS) \
+GAME_CFLAGS := $(ARCH) -O2 -DNDEBUG -ffunction-sections -fdata-sections -fno-common $(GAME_INC) $(GAME_DEFS) \
 	-Wno-unused-function -Wno-unused-but-set-variable -Wno-unused-variable
 
 $(BUILD)/game/%.o: $(SRC)/%.c

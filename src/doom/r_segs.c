@@ -259,6 +259,112 @@ int no_draw_bottom;
 #endif
 
 #define EPSILON 1
+#if GBA_RENDER
+// Vanilla's R_RenderSegLoop with the per-seg state held in locals: the C version reloads every
+// global after each colfunc() call. The wall tiers go straight to the ARM column drawer.
+static inline void gba_wall_column(int x, int yl, int yh, fixed_t texturemid, uint32_t step9, fixed_t iscale,
+                                   texturecolumn_t src, const lighttable_t *cmap) {
+    uint32_t frac = (uint32_t)(texturemid + (yl - centery) * iscale) << 9;
+    gba_DrawColumnRaw(gba_screen + yl * GBA_SCREEN_W + x, yh - yl + 1, step9, frac, src, cmap);
+}
+
+GBA_HOT void R_RenderSegLoop(void) {
+    const int stopx = rw_stopx;
+    int x = rw_x;
+    fixed_t scale = rw_scale, tf = topfrac, bf = bottomfrac, ph = pixhigh, pl = pixlow;
+    const fixed_t scalestep = rw_scalestep, ts = topstep, bs = bottomstep, phs = pixhighstep, pls = pixlowstep;
+    const boolean mark_ceiling = markceiling, mark_floor = markfloor, textured = segtextured;
+    framedrawable_t *const mid_tex = midtexture, *const top_tex = toptexture, *const bot_tex = bottomtexture;
+    const boolean masked = maskedtexture != 0;
+    short *const masked_col = maskedtexturecol;
+    visplane_t *const cplane = ceilingplane, *const fplane = floorplane;
+    floor_ceiling_clip_t *const cclip = ceilingclip, *const fclip = floorclip;
+    const angle_t centerangle = rw_centerangle;
+    const fixed_t offset = rw_offset, distance = rw_distance;
+    const fixed_t midmid = rw_midtexturemid, topmid = rw_toptexturemid, botmid = rw_bottomtexturemid;
+    const int8_t *const lights = walllights;
+    const int vheight = viewheight;
+
+    for (; x < stopx; x++) {
+        int yl = (tf + HEIGHTUNIT - 1) >> HEIGHTBITS;
+        int cc = cclip[x], fc = fclip[x];
+        if (yl < cc + 1) yl = cc + 1;
+        if (mark_ceiling) {
+            int top = cc + 1, bottom = yl - 1;
+            if (bottom >= fc) bottom = fc - 1;
+            if (top <= bottom) {
+                cplane->top[x] = top;
+                cplane->bottom[x] = bottom;
+            }
+        }
+        int yh = bf >> HEIGHTBITS;
+        if (yh >= fc) yh = fc - 1;
+        if (mark_floor) {
+            int top = yh + 1, bottom = fc - 1;
+            if (top <= cc) top = cc + 1;
+            if (top <= bottom) {
+                fplane->top[x] = top;
+                fplane->bottom[x] = bottom;
+            }
+        }
+
+        fixed_t texturecolumn = 0, iscale = 0;
+        uint32_t step9 = 0;
+        const lighttable_t *cmap = colormaps;
+        if (textured) {
+            angle_t angle = (centerangle + x_to_viewangle(x)) >> ANGLETOFINESHIFT;
+            texturecolumn = (offset - FixedMul(finetangent(angle), distance)) >> FRACBITS;
+            unsigned index = scale >> LIGHTSCALESHIFT;
+            if (index >= MAXLIGHTSCALE) index = MAXLIGHTSCALE - 1;
+            cmap = colormaps + lights[index] * 256;
+            iscale = 0xffffffffu / (unsigned) scale;
+            step9 = (uint32_t) iscale << 9;
+        }
+
+        if (mid_tex) {
+            if (yl <= yh)
+                gba_wall_column(x, yl, yh, midmid, step9, iscale, R_GetColumn(mid_tex, texturecolumn), cmap);
+            cclip[x] = vheight;
+            fclip[x] = -1;
+        } else {
+            if (top_tex) {
+                int mid = ph >> HEIGHTBITS;
+                ph += phs;
+                if (mid >= fc) mid = fc - 1;
+                if (mid >= yl) {
+                    gba_wall_column(x, yl, mid, topmid, step9, iscale, R_GetColumn(top_tex, texturecolumn), cmap);
+                    cclip[x] = cc = mid;
+                } else
+                    cclip[x] = cc = yl - 1;
+            } else if (mark_ceiling)
+                cclip[x] = cc = yl - 1;
+
+            if (bot_tex) {
+                int mid = (pl + HEIGHTUNIT - 1) >> HEIGHTBITS;
+                pl += pls;
+                if (mid <= cc) mid = cc + 1;
+                if (mid <= yh) {
+                    gba_wall_column(x, mid, yh, botmid, step9, iscale, R_GetColumn(bot_tex, texturecolumn), cmap);
+                    fclip[x] = mid;
+                } else
+                    fclip[x] = yh + 1;
+            } else if (mark_floor)
+                fclip[x] = yh + 1;
+
+            if (masked) masked_col[x] = texturecolumn;
+        }
+        scale += scalestep;
+        tf += ts;
+        bf += bs;
+    }
+    rw_x = x;
+    rw_scale = scale;
+    topfrac = tf;
+    bottomfrac = bf;
+    pixhigh = ph;
+    pixlow = pl;
+}
+#else
 GBA_HOT void R_RenderSegLoop(void) {
     angle_t angle;
     unsigned index;
@@ -524,6 +630,7 @@ GBA_HOT void R_RenderSegLoop(void) {
         bottomfrac += bottomstep;
     }
 }
+#endif // GBA_RENDER
 
 
 //

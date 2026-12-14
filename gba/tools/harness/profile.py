@@ -9,6 +9,8 @@ prefix = os.path.join(os.environ.get("DEVKITARM", "/opt/devkitpro/devkitARM"), "
 syms = []
 for line in subprocess.run([prefix + "nm", "-C", "-S", "--defined-only", elf], capture_output=True, text=True).stdout.splitlines():
     parts = line.split(None, 3)
+    if len(parts) == 3 and parts[1] in "tTwW":
+        parts = [parts[0], "0", parts[1], parts[2]]
     if len(parts) == 4 and parts[2] in "tTwW":
         syms.append((int(parts[0], 16) & ~1, int(parts[1], 16), parts[3]))
 syms.sort()
