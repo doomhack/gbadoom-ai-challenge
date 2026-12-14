@@ -175,7 +175,7 @@ void R_DrawColumn(void) {
         //  using a lighting/special effects LUT.
         *dest = dc_colormap[dc_source[(frac >> FRACBITS) & 127]];
 
-        dest += SCREENWIDTH;
+        dest += DRAW_STRIDE;
         frac += fracstep;
 
     } while (count--);
@@ -226,26 +226,26 @@ void R_DrawColumn (void)
     while (count >= 8)
     {
     dest[0] = colormap[source[frac>>25]];
-    dest[SCREENWIDTH] = colormap[source[(frac+fracstep)>>25]];
-    dest[SCREENWIDTH*2] = colormap[source[(frac+fracstep2)>>25]];
-    dest[SCREENWIDTH*3] = colormap[source[(frac+fracstep3)>>25]];
+    dest[DRAW_STRIDE] = colormap[source[(frac+fracstep)>>25]];
+    dest[DRAW_STRIDE*2] = colormap[source[(frac+fracstep2)>>25]];
+    dest[DRAW_STRIDE*3] = colormap[source[(frac+fracstep3)>>25]];
 
     frac += fracstep4;
 
-    dest[SCREENWIDTH*4] = colormap[source[frac>>25]];
-    dest[SCREENWIDTH*5] = colormap[source[(frac+fracstep)>>25]];
-    dest[SCREENWIDTH*6] = colormap[source[(frac+fracstep2)>>25]];
-    dest[SCREENWIDTH*7] = colormap[source[(frac+fracstep3)>>25]];
+    dest[DRAW_STRIDE*4] = colormap[source[frac>>25]];
+    dest[DRAW_STRIDE*5] = colormap[source[(frac+fracstep)>>25]];
+    dest[DRAW_STRIDE*6] = colormap[source[(frac+fracstep2)>>25]];
+    dest[DRAW_STRIDE*7] = colormap[source[(frac+fracstep3)>>25]];
 
     frac += fracstep4;
-    dest += SCREENWIDTH*8;
+    dest += DRAW_STRIDE*8;
     count -= 8;
     }
 
     while (count > 0)
     {
     *dest = colormap[source[frac>>25]];
-    dest += SCREENWIDTH;
+    dest += DRAW_STRIDE;
     frac += fracstep;
     count--;
     } 
@@ -291,8 +291,8 @@ void R_DrawColumnLow(void) {
     do {
         // Hack. Does not work corretly.
         *dest2 = *dest = dc_colormap[dc_source[(frac >> FRACBITS) & 127]];
-        dest += SCREENWIDTH;
-        dest2 += SCREENWIDTH;
+        dest += DRAW_STRIDE;
+        dest2 += DRAW_STRIDE;
         frac += fracstep;
 
     } while (count--);
@@ -303,7 +303,7 @@ void R_DrawColumnLow(void) {
 // Spectre/Invisibility.
 //
 #define FUZZTABLE        50
-#define FUZZOFF    (SCREENWIDTH)
+#define FUZZOFF    (DRAW_STRIDE)
 
 
 int fuzzoffset[FUZZTABLE] =
@@ -376,7 +376,7 @@ void R_DrawFuzzColumn(void) {
         if (++fuzzpos == FUZZTABLE)
             fuzzpos = 0;
 
-        dest += SCREENWIDTH;
+        dest += DRAW_STRIDE;
 
         frac += fracstep;
     } while (count--);
@@ -440,8 +440,8 @@ void R_DrawFuzzColumnLow(void) {
         if (++fuzzpos == FUZZTABLE)
             fuzzpos = 0;
 
-        dest += SCREENWIDTH;
-        dest2 += SCREENWIDTH;
+        dest += DRAW_STRIDE;
+        dest2 += DRAW_STRIDE;
 
         frac += fracstep;
     } while (count--);
@@ -497,7 +497,7 @@ void R_DrawTranslatedColumn(void) {
         // Thus the "green" ramp of the player 0 sprite
         //  is mapped to gray, red, black/indigo.
         *dest = dc_colormap[dc_translation[dc_source[frac >> FRACBITS]]];
-        dest += SCREENWIDTH;
+        dest += DRAW_STRIDE;
 
         frac += fracstep;
     } while (count--);
@@ -548,8 +548,8 @@ void R_DrawTranslatedColumnLow(void) {
         //  is mapped to gray, red, black/indigo.
         *dest = dc_colormap[dc_translation[dc_source[frac >> FRACBITS]]];
         *dest2 = dc_colormap[dc_translation[dc_source[frac >> FRACBITS]]];
-        dest += SCREENWIDTH;
-        dest2 += SCREENWIDTH;
+        dest += DRAW_STRIDE;
+        dest2 += DRAW_STRIDE;
 
         frac += fracstep;
     } while (count--);
@@ -770,6 +770,14 @@ R_InitBuffer
          int height) {
     int i;
 
+#if GBA_RENDER
+    viewwindowx = viewwindowy = 0;
+    for (i = 0; i < width; i++)
+        columnofs[i] = i;
+    for (i = 0; i < height; i++)
+        ylookup[i] = gba_screen + i * GBA_SCREEN_W;
+    return;
+#endif
     // Handle resize,
     //  e.g. smaller view windows
     //  with border and/or status bar.

@@ -58,6 +58,8 @@ typedef struct {
     int32_t columnofs[];
 } gba_patch_t;
 const gba_patch_t *gba_sprite_patch(int sprite_lump);
+const gba_patch_t *gba_lump_patch(int lumpnum);       // 2D graphics by WAD lump number, NULL if not a patch
+const char *gba_lump_name(int lumpnum);               // 8 chars, not NUL-terminated when 8 long
 const byte *gba_flat(int flatnum);                   // 64x64 raw
 static inline texturecolumn_t R_GetColumn(framedrawable_t *fd, int col) {
     return gba_gfx + fd->colofs[col & fd->widthmask];

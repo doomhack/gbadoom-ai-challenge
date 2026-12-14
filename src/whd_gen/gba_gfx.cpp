@@ -15,6 +15,8 @@
  *   flats       numflats offsets -> 4096 raw bytes (vanilla flat numbering: lumps between F_START and F_END)
  *   sprites     numsprites offsets -> raw vanilla patch_t (lumps between S_START and S_END)
  *   colormap    the COLORMAP lump
+ *   lumps       numlumps x { char name[8], u32 offset }: every patch-shaped lump (status bar, menus, fullscreen
+ *               pictures...) by WAD lump number; offset 0 means not stored
  *
  * Texture numbers follow whd_gen's reindexing (special textures first), so the blob is written by whd_gen
  * itself, from a copy of the WAD taken before any lump is converted.
@@ -198,6 +200,50 @@ void write_gba_gfx(wad &orig, const std::map<std::string, int> &tex_numbers, int
     uint32_t colormap = (uint32_t)b.pos();
     b.bytes(cm.data);
 
+    // --- every lump that looks like a vanilla patch (2D graphics: status bar, menus, fullscreen pictures),
+    //     by WAD lump number, with its name so the game can check the numbering matches the WHD ---
+    std::map<int, uint32_t> sprite_offsets;
+    {
+        int s0 = orig.get_lump_index("s_start");
+        const uint32_t *st = (const uint32_t *)(b.d.data() + sprite_table);
+        for (int i = 0; i < numsprites; i++) sprite_offsets[s0 + 1 + i] = st[i];
+    }
+    int numlumps = 0;
+    for (auto &e : orig.get_lumps()) numlumps = std::max(numlumps, e.first + 1);
+    std::vector<uint32_t> lump_offs(numlumps, 0);
+    int npatch = 0;
+    for (int i = 0; i < numlumps; i++) {
+        lump l;
+        if (!orig.get_lump(i, l)) continue;
+        auto so = sprite_offsets.find(i);
+        if (so != sprite_offsets.end()) { lump_offs[i] = so->second; continue; }
+        auto po = patch_offset.find(i);
+        if (po != patch_offset.end() && po->second) { lump_offs[i] = po->second; continue; }
+        const auto &d = l.data;
+        if (d.size() < 12) continue;
+        int w = rd16(d, 0), h = rd16(d, 2);
+        if (w <= 0 || w > 320 || h <= 0 || h > 256 || d.size() < 8 + 4 * (size_t)w) continue;
+        bool ok = true;
+        for (int x = 0; x < w && ok; x++) {
+            uint32_t co = (uint32_t)rd32(d, 8 + 4 * x);
+            if (co < 8 + 4 * (uint32_t)w || co >= d.size()) ok = false;
+        }
+        if (!ok) continue;
+        b.align4();
+        lump_offs[i] = (uint32_t)b.pos();
+        b.bytes(d);
+        npatch++;
+    }
+    b.align4();
+    uint32_t lump_table = (uint32_t)b.pos();
+    for (int i = 0; i < numlumps; i++) {
+        lump l;
+        std::string name = orig.get_lump(i, l) ? to_upper(l.name) : std::string();
+        for (int c = 0; c < 8; c++) b.d.push_back(c < (int)name.size() ? (uint8_t)name[c] : 0);
+        b.u32(lump_offs[i]);
+    }
+    printf("GBA gfx: %d other patch lumps stored, lump table of %d\n", npatch, numlumps);
+
     b.put32(0, 'G' | ('B' << 8) | ('A' << 16) | ('G' << 24));
     b.put32(4, GBAG_VERSION);
     b.put32(8, numtextures);
@@ -208,6 +254,8 @@ void write_gba_gfx(wad &orig, const std::map<std::string, int> &tex_numbers, int
     b.put32(28, sprite_table);
     b.put32(32, colormap);
     b.put32(36, (uint32_t)b.d.size());
+    b.put32(40, numlumps);
+    b.put32(44, lump_table);
 
     FILE *f = fopen(filename, "wb");
     if (!f) throw std::runtime_error(std::string("gba_gfx: cannot write ") + filename);

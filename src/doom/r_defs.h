@@ -570,11 +570,11 @@ typedef struct
   byte		pad1;
   // Here lies the rub for all
   //  dynamic resize/change of resolution.
-  byte		top[SCREENWIDTH];
+  byte		top[VIEW_MAXWIDTH];
   byte		pad2;
   byte		pad3;
   // See above.
-  byte		bottom[SCREENWIDTH];
+  byte		bottom[VIEW_MAXWIDTH];
   byte		pad4;
 #endif
 } visplane_t;

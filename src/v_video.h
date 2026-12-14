@@ -87,6 +87,11 @@ void V_DrawPatchList(const vpatchlist_t *patchlist);
 extern uint8_t vpatch_clip_top, vpatch_clip_bottom;
 #endif
 void V_DrawPatch(int x, int y, vpatch_handle_large_t patch);
+#if GBA_RENDER
+// GBA: draw a raw patch by WAD lump number (320x200 coordinates, scaled to the 240x160 screen)
+void V_DrawLumpPatch(int x, int y, int lumpnum);
+void V_DrawLumpPatchFlags(int x, int y, int lumpnum, int repeat, int flipped);
+#endif
 void V_DrawPatchN(int x, int y, vpatch_handle_large_t patch, int repeat);
 void V_DrawPatchFlipped(int x, int y, vpatch_handle_large_t patch);
 #if !DOOM_ONLY

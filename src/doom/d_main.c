@@ -228,7 +228,28 @@ boolean D_Display (void)
     if (gamestate == GS_LEVEL && gametic)
 	HU_Erase();
 
-#if !PD_COLUMNS && !GBA_RENDER
+#if GBA_RENDER
+    // GBA: the screen buffer persists like vanilla's, but the status bar is simply redrawn every frame
+    switch (gamestate)
+    {
+      case GS_LEVEL:
+        if (!gametic)
+            break;
+        if (automapactive)
+            AM_Drawer ();
+        ST_Drawer (false, true);
+        break;
+      case GS_INTERMISSION:
+        WI_Drawer ();
+        break;
+      case GS_FINALE:
+        F_Drawer ();
+        break;
+      case GS_DEMOSCREEN:
+        D_PageDrawer ();
+        break;
+    }
+#elif !PD_COLUMNS
     // do buffered drawing
     switch (gamestate)
     {
@@ -605,7 +626,9 @@ void D_PageTicker (void)
 //
 void D_PageDrawer (void)
 {
-#if !NO_PAGE_DRAWER && !DOOM_TINY
+#if GBA_RENDER
+    V_DrawLumpPatch(0, 0, W_GetNumForName(pagename));
+#elif !NO_PAGE_DRAWER && !DOOM_TINY
     V_DrawPatch (0, 0, W_CacheLumpName(pagename, PU_CACHE));
 #endif
 }

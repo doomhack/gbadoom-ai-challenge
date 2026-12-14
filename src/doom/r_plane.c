@@ -61,7 +61,7 @@ visplane_t *ceilingplane;
 
 #if !NO_DRAWSEGS
 // ?
-#define MAXOPENINGS    SCREENWIDTH*64
+#define MAXOPENINGS    VIEW_MAXWIDTH*64
 short openings[MAXOPENINGS];
 short *lastopening;
 #endif

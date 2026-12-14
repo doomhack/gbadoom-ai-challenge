@@ -73,7 +73,8 @@ texturename_t 	whd_texturetranslation[NUM_SPECIAL_TEXTURES];
 // GBA: graphics come from the plain "GBAG" blob made by whd_gen -gba-gfx (see src/whd_gen/gba_gfx.cpp)
 const uint8_t *gba_gfx;
 static const uint32_t *gba_tex_table, *gba_flat_table, *gba_sprite_table;
-static int gba_numtextures, gba_numflats, gba_numsprites;
+static int gba_numtextures, gba_numflats, gba_numsprites, gba_numlumps;
+static const uint8_t *gba_lump_table; // numlumps x { char name[8]; uint32_t offset; }
 framedrawable_t *skytexture_fd;
 uint8_t dc_translation_index;
 
@@ -88,6 +89,19 @@ void R_InitGbaGfx(const uint8_t *blob) {
     gba_flat_table = (const uint32_t *)(blob + h[5]);
     gba_numsprites = (int)h[6];
     gba_sprite_table = (const uint32_t *)(blob + h[7]);
+    gba_numlumps = (int)h[10];
+    gba_lump_table = blob + h[11];
+}
+
+const gba_patch_t *gba_lump_patch(int lumpnum) {
+    if (lumpnum < 0 || lumpnum >= gba_numlumps) return NULL;
+    const uint8_t *e = gba_lump_table + lumpnum * 12;
+    uint32_t off = e[8] | (e[9] << 8) | (e[10] << 16) | ((uint32_t)e[11] << 24);
+    return off ? (const gba_patch_t *)(gba_gfx + off) : NULL;
+}
+
+const char *gba_lump_name(int lumpnum) {
+    return lumpnum >= 0 && lumpnum < gba_numlumps ? (const char *)gba_lump_table + lumpnum * 12 : "";
 }
 
 framedrawable_t *lookup_texture(int texture_id) {
@@ -298,6 +312,10 @@ void R_InitColormaps (void)
     //  256 byte align tables.
     lump = W_GetNumForName(DEH_String("COLORMAP"));
     colormaps = W_CacheLumpNum(lump, PU_STATIC);
+#if GBA_RENDER
+    extern const lighttable_t *gba_colormaps_to_iwram(const lighttable_t *src, int size);
+    colormaps = gba_colormaps_to_iwram(colormaps, W_LumpLength(lump));
+#endif
 #if PRINT_COLORMAPS
     int size = W_LumpLength(lump);
     assert(!(size & 0xff));
@@ -324,7 +342,10 @@ void R_InitColormaps (void)
 //
 void R_InitData (void)
 {
-#
+#if GBA_RENDER
+    extern const uint8_t gba_gfx_data[];
+    R_InitGbaGfx(gba_gfx_data);
+#endif
     R_InitTextures ();
     printf (".");
     R_InitFlats ();

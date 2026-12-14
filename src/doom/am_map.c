@@ -201,8 +201,14 @@ static isb_int8_t grid = 0;
 static int 	leveljuststarted = 1; 	// kluge until AM_LevelInit() is called
 
 boolean    	automapactive = false;
+#if GBA_RENDER
+// GBA: the automap draws straight onto the 240-wide screen, over the view area
+#define finit_width GBA_VIEWWIDTH
+#define finit_height GBA_VIEWHEIGHT
+#else
 #define finit_width SCREENWIDTH
 #define finit_height (SCREENHEIGHT - ST_HEIGHT)
+#endif
 
 // location of window on screen
 static int 	f_x;

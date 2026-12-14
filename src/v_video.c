@@ -395,6 +395,10 @@ void V_DrawPatch(int x, int y, vpatch_handle_large_t patch) {
 }
 
 void V_DrawPatchN(int x, int y, vpatch_handle_large_t patch_handle, int repeat) {
+#if GBA_RENDER
+    V_DrawLumpPatchFlags(x, y, check_vpatch_handle(patch_handle), repeat, 0);
+    return;
+#endif
     int count;
     int col;
     column_t *column;
@@ -474,6 +478,10 @@ void V_DrawPatchN(int x, int y, vpatch_handle_large_t patch_handle, int repeat) 
 //
 
 void V_DrawPatchFlipped(int x, int y, vpatch_handle_large_t patch_handle) {
+#if GBA_RENDER
+    V_DrawLumpPatchFlags(x, y, check_vpatch_handle(patch_handle), 0, 1);
+    return;
+#endif
 #if !USE_WHD
     const patch_t *patch = patch_handle;
 #else
@@ -786,6 +794,106 @@ void V_LoadXlaTable(void)
 // Draw a linear block of pixels into the view buffer.
 //
 
+
+#if GBA_RENDER
+// ---- GBA 2D drawing ----
+// The game draws in vanilla's 320x200 coordinates; each pixel lands on the 240x160 screen at
+// (x * 3 / 4, y * 4 / 5). A source pixel that lands on the same screen pixel as its left/upper
+// neighbour is skipped, so every screen pixel shows the first source pixel that maps to it.
+#include "r_data.h"
+
+static inline int gba_sx(int x) { return (x * 3) >> 2; }
+static inline int gba_sy(int y) { return (y * 4) / 5; }
+static inline int gba_x_kept(int x) { return (x & 3) != 1; }       // x*3/4 repeats for x = 4k+1
+static inline int gba_y_kept(int y) { return (y % 5) != 1; }       // y*4/5 repeats for y = 5k+1
+
+// screen row offset for each source row, or -1 where the row is dropped
+static int32_t gba_row_ofs[SCREENHEIGHT];
+
+static void gba_init_rows(void) {
+    for (int y = 0; y < SCREENHEIGHT; y++)
+        gba_row_ofs[y] = gba_y_kept(y) ? gba_sy(y) * GBA_SCREEN_W : -1;
+}
+
+// The status bar background is redrawn every frame, so keep its scaled rows: a full-width patch no
+// taller than the status bar is drawn once, then copied.
+#define GBA_BAR_ROWS 28
+static uint8_t gba_bar_cache[GBA_SCREEN_W * GBA_BAR_ROWS];
+static int gba_bar_lump = -1, gba_bar_y;
+
+void V_DrawLumpPatchFlags(int x, int y, int lumpnum, int repeat, int flipped) {
+    const gba_patch_t *patch = gba_lump_patch(lumpnum);
+    if (!patch) return;
+    if (!gba_row_ofs[SCREENHEIGHT - 1]) gba_init_rows();
+    int w = patch->width;
+    y -= patch->topoffset;
+    x -= patch->leftoffset;
+    int cacheable = !repeat && !flipped && x == 0 && w == SCREENWIDTH && y >= 0 &&
+                    y + patch->height <= SCREENHEIGHT && gba_sy(y + patch->height - 1) - gba_sy(y) < GBA_BAR_ROWS;
+    int row0 = gba_sy(y), rows = gba_sy(y + patch->height - 1) - row0 + 1;
+    if (cacheable && lumpnum == gba_bar_lump && y == gba_bar_y) {
+        memcpy(gba_screen + row0 * GBA_SCREEN_W, gba_bar_cache, rows * GBA_SCREEN_W);
+        return;
+    }
+    do {
+        for (int col = 0; col < w; col++, x++) {
+            if ((unsigned)x >= SCREENWIDTH || !gba_x_kept(x)) continue;
+            uint8_t *dest_col = gba_screen + gba_sx(x);
+            const column_t *column = R_GetPatchColumn(patch, flipped ? w - 1 - col : col);
+            while (column->topdelta != 0xff) {
+                const byte *source = (const byte *)column + 3;
+                int sy = y + column->topdelta;
+                int n = column->length;
+                int i = 0;
+                if (sy < 0) { i = -sy; }
+                if (sy + n > SCREENHEIGHT) n = SCREENHEIGHT - sy;
+                for (; i < n; i++) {
+                    int ofs = gba_row_ofs[sy + i];
+                    if (ofs >= 0) dest_col[ofs] = source[i];
+                }
+                column = (const column_t *)((const byte *)column + column->length + 4);
+            }
+        }
+    } while (repeat--);
+    if (cacheable) {
+        memcpy(gba_bar_cache, gba_screen + row0 * GBA_SCREEN_W, rows * GBA_SCREEN_W);
+        gba_bar_lump = lumpnum;
+        gba_bar_y = y;
+    }
+}
+
+void V_DrawLumpPatch(int x, int y, int lumpnum) {
+    V_DrawLumpPatchFlags(x, y, lumpnum, 0, 0);
+}
+
+static void gba_fill(int x, int y, int w, int h, int c) {
+    int x0 = gba_sx(x), x1 = gba_sx(x + w), y0 = gba_sy(y), y1 = gba_sy(y + h);
+    if (x1 == x0 && w > 0) x1++;
+    if (y1 == y0 && h > 0) y1++;
+    for (int yy = y0; yy < y1 && yy < GBA_SCREEN_H; yy++)
+        for (int xx = x0; xx < x1 && xx < GBA_SCREEN_W; xx++)
+            gba_screen[yy * GBA_SCREEN_W + xx] = (uint8_t)c;
+}
+
+void V_DrawBlock(int x, int y, int width, int height, pixel_t *src) {
+    for (int j = 0; j < height; j++) {
+        if (!gba_y_kept(y + j)) continue;
+        uint8_t *dest = gba_screen + gba_sy(y + j) * GBA_SCREEN_W;
+        for (int i = 0; i < width; i++)
+            if (gba_x_kept(x + i)) dest[gba_sx(x + i)] = src[j * width + i];
+    }
+}
+void V_DrawFilledBox(int x, int y, int w, int h, int c) { gba_fill(x, y, w, h, c); }
+void V_DrawHorizLine(int x, int y, int w, int c) { gba_fill(x, y, w, 1, c); }
+void V_DrawVertLine(int x, int y, int h, int c) { gba_fill(x, y, 1, h, c); }
+void V_DrawRawScreen(pixel_t *raw) { V_DrawBlock(0, 0, SCREENWIDTH, SCREENHEIGHT, raw); }
+void V_DrawBox(int x, int y, int w, int h, int c) {
+    V_DrawHorizLine(x, y, w, c);
+    V_DrawHorizLine(x, y + h - 1, w, c);
+    V_DrawVertLine(x, y, h, c);
+    V_DrawVertLine(x + w - 1, y, h, c);
+}
+#else
 void V_DrawBlock(int x, int y, int width, int height, pixel_t *src) {
     pixel_t *dest;
 
@@ -864,6 +972,7 @@ void V_DrawBox(int x, int y, int w, int h, int c) {
 void V_DrawRawScreen(pixel_t *raw) {
     memcpy(dest_screen, raw, SCREENWIDTH * SCREENHEIGHT * sizeof(*dest_screen));
 }
+#endif // GBA_RENDER
 
 //
 // V_Init

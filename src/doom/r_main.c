@@ -984,6 +984,13 @@ void R_ExecuteSetViewSize(void) {
 
     setsizeneeded = false;
 
+#if GBA_RENDER
+    // GBA: the view is always the full 240-pixel width above the (scaled) status bar.
+    // Lighting below still uses SCREENWIDTH (320), like vanilla does for a window this size.
+    (void)setblocks;
+    scaledviewwidth = GBA_VIEWWIDTH;
+    viewheight = GBA_VIEWHEIGHT;
+#else
     if (setblocks == 11) {
         scaledviewwidth = SCREENWIDTH;
         viewheight = SCREENHEIGHT;
@@ -991,6 +998,7 @@ void R_ExecuteSetViewSize(void) {
         scaledviewwidth = setblocks * 32;
         viewheight = (setblocks * 168 / 10) & ~7;
     }
+#endif
 
     detailshift = setdetail;
     viewwidth = scaledviewwidth >> detailshift;
@@ -1001,7 +1009,15 @@ void R_ExecuteSetViewSize(void) {
     centeryfrac = centery << FRACBITS;
     projection = centerxfrac;
 
-#if !NO_RDRAW
+#if GBA_RENDER
+    {
+        extern void gba_DrawColumn(void), gba_DrawTranslatedColumn(void), gba_DrawSpan(void);
+        colfunc = basecolfunc = gba_DrawColumn;
+        fuzzcolfunc = R_DrawFuzzColumn;
+        transcolfunc = gba_DrawTranslatedColumn;
+        spanfunc = gba_DrawSpan;
+    }
+#elif !NO_RDRAW
     if (!detailshift) {
         colfunc = basecolfunc = R_DrawColumn;
         fuzzcolfunc = R_DrawFuzzColumn;
