@@ -573,7 +573,7 @@ R_PointOnSegSide
 // which is looked up in the tantoangle[] table.  The +1 size is to handle
 // the case when x==y without additional checking.
 
-static int SlopeDiv(unsigned int num, unsigned int den)
+GBA_HOT static int SlopeDiv(unsigned int num, unsigned int den)
 {
     unsigned ans;
 #if GBA_RENDER
@@ -585,6 +585,7 @@ static int SlopeDiv(unsigned int num, unsigned int den)
     if ((n >> 11) >= d)
         return SLOPERANGE;
     ans = 0;
+#pragma GCC unroll 11
     for (int bit = 10; bit >= 0; bit--) {
         if ((n >> bit) >= d) {
             n -= d << bit;
