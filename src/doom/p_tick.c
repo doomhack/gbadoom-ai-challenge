@@ -143,10 +143,20 @@ GBA_HOT void P_RunThinkers (void)
                     T_Glow((glow_t *) currentthinker);
                     break;
                 case ThinkF_P_MobjThinker:
+#ifdef TRACE_TIC
+                {
+                    extern int prndindex; int before = prndindex; mobj_t *m = (mobj_t *) currentthinker;
+                    int t = m->type, x = m->xy.x, y = m->xy.y;
+                    P_MobjThinker(m);
+                    if (leveltime == TRACE_TIC && prndindex != before) printf("R %d %d %d %d->%d\n", t, x, y, before, prndindex);
+                }
+#else
                     P_MobjThinker((mobj_t *) currentthinker);
+#endif
                     break;
                 default:
-                    I_Error("Unexpected thinker");
+                    I_Error("Unexpected thinker %d at %p (prev %p fn %d) tic %d", (int)currentthinker->function,
+                            currentthinker, prevthinker, (int)prevthinker->function, leveltime);
             }
             prevthinker = currentthinker;
         }
@@ -167,6 +177,11 @@ void P_Ticker (void)
     // run the tic
     if (paused)
 	return;
+#ifdef GBA_TEST_FREEZE
+    // reference screenshots: stop the world at this leveltime so every later frame shows it
+    if (leveltime >= GBA_TEST_FREEZE)
+        return;
+#endif
 		
     // pause if in menu and at least one tic has been run
     if ( !netgame

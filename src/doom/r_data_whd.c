@@ -75,12 +75,16 @@ const uint8_t *gba_gfx;
 static const uint32_t *gba_tex_table, *gba_flat_table, *gba_sprite_table;
 static int gba_numtextures, gba_numflats, gba_numsprites, gba_numlumps;
 static const uint8_t *gba_lump_table; // numlumps x { char name[8]; uint32_t offset; }
+int gba_numanims;
+const uint8_t *gba_anims; // see gba_gfx.cpp
+uint16_t *gba_texturetranslation;
+uint16_t *gba_flattranslation;
 framedrawable_t *skytexture_fd;
 uint8_t dc_translation_index;
 
 void R_InitGbaGfx(const uint8_t *blob) {
     const uint32_t *h = (const uint32_t *)blob;
-    if (h[0] != ('G' | ('B' << 8) | ('A' << 16) | ('G' << 24)) || h[1] != 1)
+    if (h[0] != ('G' | ('B' << 8) | ('A' << 16) | ('G' << 24)) || h[1] != 2)
         I_Error("GBA graphics blob missing or wrong version");
     gba_gfx = blob;
     gba_numtextures = (int)h[2];
@@ -91,6 +95,8 @@ void R_InitGbaGfx(const uint8_t *blob) {
     gba_sprite_table = (const uint32_t *)(blob + h[7]);
     gba_numlumps = (int)h[10];
     gba_lump_table = blob + h[11];
+    gba_numanims = (int)h[12];
+    gba_anims = blob + h[13];
 }
 
 const gba_patch_t *gba_lump_patch(int lumpnum) {
@@ -253,8 +259,14 @@ void R_InitTextures (void)
     whd_textures = (const whdtexture_t *)(data + 2);
     assert(numtextures >= NUM_SPECIAL_TEXTURES);
 
+#if GBA_RENDER
+    gba_texturetranslation = Z_Malloc(numtextures * sizeof(uint16_t), PU_STATIC, 0);
+    for (int i=0 ; i<(int)numtextures ; i++)
+        gba_texturetranslation[i] = i;
+#else
     for (int i=0 ; i< count_of(whd_texturetranslation) ; i++)
         whd_texturetranslation[i] = i;
+#endif
 }
 
 //
@@ -273,8 +285,14 @@ void R_InitFlats (void)
     assert(W_LumpLength(firstflat-1) == NUM_SPECIAL_FLATS + numflats );
     whd_specialtoflat = W_CacheLumpNum(firstflat - 1, PU_STATIC);
 
+#if GBA_RENDER
+    gba_flattranslation = Z_Malloc(numflats * sizeof(uint16_t), PU_STATIC, 0);
+    for (i=0 ; i<numflats ; i++)
+        gba_flattranslation[i] = i;
+#else
     for (i=0 ; i<NUM_SPECIAL_FLATS ; i++)
         whd_flattranslation[i] = i;
+#endif
 }
 
 

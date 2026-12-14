@@ -629,7 +629,7 @@ P_BlockLinesIterator
 	return true;
     }
 
-#if !USE_WHD
+#if !USE_WHD || GBA_RENDER
     offset = y*bmapwidth+x;
 	
     offset = *(blockmap+offset);

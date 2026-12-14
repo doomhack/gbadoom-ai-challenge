@@ -265,7 +265,7 @@ P_RadiusAttack
 //
 extern should_be_const byte*		rejectmatrix;	// for fast sight rejection
 extern rowad_const short*		blockmaplump;	// offsets in blockmap are from here
-#if !USE_WHD
+#if !USE_WHD || GBA_RENDER
 extern rowad_const short*		blockmap;
 #else
 extern byte *blockmap_whd;

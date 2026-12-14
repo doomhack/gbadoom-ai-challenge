@@ -291,6 +291,12 @@ boolean gba_wipe_melt(int ticks) {
         palette_pending = 1;
     }
     flip_pending = 1;
+    if (done) {
+        /* The renderer reads visplane bottoms of unused columns (top 0xff) without setting them, which is
+         * harmless while they hold old plane rows (< 0xff), as in vanilla. Pixel bytes of 0xff left there would
+         * make R_MakeSpans draw a span on row 255, far past the screen buffer, so clear the melt's copy. */
+        memset(visplanes, 0, sizeof(visplane_t) * MAXVISPLANES);
+    }
     return done;
 }
 
