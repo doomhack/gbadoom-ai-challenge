@@ -42,6 +42,8 @@ typedef struct __packed {
 bool super_tiny = true;
 // GBA Doom: set by -gba-gfx; level lumps the GBA reads in place from ROM stay in vanilla layout
 bool gba_format = false;
+// GBA: lumps whose compressed graphics the GBA never reads (it draws from the GBAG blob); emptied before writing
+static std::set<int> gba_unused_graphics;
 
 using std::vector;
 
@@ -2021,6 +2023,7 @@ for(int y=0;y<ph.height-1;y++) {
     wad.update_lump(patch);
     compressed.insert(num);
     touched[num] = TOUCHED_PATCH;
+    gba_unused_graphics.insert(num);
 }
 
 // use_runs = true to do runs of pixels, false to use 0 as transparent color
@@ -4402,6 +4405,7 @@ void convert_flats(wad &wad) {
             }
             compressed.insert(f);
             touched[f] = TOUCHED_FLAT;
+            gba_unused_graphics.insert(f);
             lump.data = final_bo.get_output();
             flat_c2size.record(lump.data.size());
             wad.update_lump(lump);
@@ -5321,6 +5325,18 @@ int main(int argc, const char **argv) {
         demo_size_orig.print_summary();
         demo_size.print_summary();
         single_patch_metadata_size.print_summary();
+        if (gba_format) {
+            int stripped = 0;
+            for (int n : gba_unused_graphics) {
+                lump l;
+                if (wad.get_lump(n, l)) {
+                    stripped += (int)l.data.size();
+                    l.data.clear();
+                    wad.update_lump(l);
+                }
+            }
+            printf("GBA: dropped %d bytes of compressed graphics from the WHD\n", stripped);
+        }
         wad.write_whd(output_filename, name_required, hash, super_tiny);
         size = 0;
         for(const auto &e : wad.get_lumps()) {

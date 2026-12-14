@@ -22,7 +22,7 @@ SECTIONS {
     KEEP(*(.crt0))
     *(.text .text.* .gnu.linkonce.t.*)
     __text_end = .;
-    *(.rodata .rodata.* .gnu.linkonce.r.*)
+    *(EXCLUDE_FILE(*gba_whd.o) .rodata EXCLUDE_FILE(*gba_whd.o) .rodata.* .gnu.linkonce.r.*)
     . = ALIGN(4);
     __init_array_start = .; KEEP(*(SORT(.init_array.*))) KEEP(*(.init_array)) __init_array_end = .;
     . = ALIGN(4);
@@ -84,5 +84,13 @@ SECTIONS {
     end = .; __end__ = .;
   } > ewram
   __heap_end = ORIGIN(ewram) + LENGTH(ewram);
+
+  /* The game data blobs go last, after the load images of .iwram and .ewram, so that everything
+     crt0 copies at boot sits at the start of the ROM, well inside the first 16 MB. */
+  .gamedata : ALIGN(4) {
+    KEEP(*gba_whd.o(.rodata .rodata.*))
+    . = ALIGN(4);
+  } > rom
+
   /DISCARD/ : { *(.comment) *(.ARM.attributes) }
 }
