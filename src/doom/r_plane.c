@@ -132,10 +132,18 @@ fixed_t basexscale;
 fixed_t baseyscale;
 
 #if !NO_VISPLANES && !NO_VISPLANE_CACHES
+#if GBA_RENDER
+// indexed by view row: 160 at most on the GBA (sized to fit a spare VRAM gap, see gba.ld)
+fixed_t cachedheight[GBA_SCREEN_H];
+fixed_t cacheddistance[GBA_SCREEN_H];
+fixed_t cachedxstep[GBA_SCREEN_H];
+fixed_t cachedystep[GBA_SCREEN_H];
+#else
 fixed_t cachedheight[SCREENHEIGHT];
 fixed_t cacheddistance[SCREENHEIGHT];
 fixed_t cachedxstep[SCREENHEIGHT];
 fixed_t cachedystep[SCREENHEIGHT];
+#endif
 #endif
 
 //
@@ -470,18 +478,19 @@ R_MakeSpans
 // Flats are read at random, so a flat that covers a lot of the screen is read from a copy in
 // IWRAM (1-cycle bus) instead of ROM. Planes are grouped by flat so each flat is copied at most
 // once a frame, and the flat already in the cache from last frame is drawn first.
-static uint32_t gba_flat_cache[64 * 64 / 4] GBA_FAST_BSS;
+static uint32_t gba_flat_cache[64 * 64 / 4];   // in spare VRAM (gba.ld): 1-cycle byte reads
 static const byte *gba_flat_cached;
 static visplane_t *gba_plane_order[MAXVISPLANES];
 static const byte *gba_plane_src[MAXVISPLANES];
 static uint8_t gba_plane_load[MAXVISPLANES];
 
 static __attribute__((noinline)) int gba_plane_area(const visplane_t *pl) {
+    // an estimate from every 4th column is enough to decide whether to cache the flat
     int area = 0;
-    for (int x = pl->minx; x <= pl->maxx; x++)
+    for (int x = pl->minx; x <= pl->maxx; x += 4)
         if (pl->top[x] <= pl->bottom[x])
             area += pl->bottom[x] - pl->top[x] + 1;
-    return area;
+    return area * 4;
 }
 
 static __attribute__((noinline)) int gba_order_planes(void) {
