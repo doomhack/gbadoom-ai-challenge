@@ -63,6 +63,19 @@ The GBA work replaces the parts that assume a much faster CPU (133 MHz and up, a
 | M6 | Link cable multiplayer and cheats |
 | M7 | Stretch: Heretic, Hexen, bots |
 
+## Progress
+
+- **M1 (done):** shareware Doom boots and plays on real hardware; demos stay in sync with Chocolate Doom.
+- **M2 (in progress):** Chocolate Doom's own renderer (walls, visplanes, sprites, melt, intermission
+  and finale screens) runs at 240x160 from uncompressed graphics in ROM, with the hot loops in ARM
+  code in IWRAM. Vanilla's low detail mode is supported. Standing at the E1M1 start in mGBA it runs
+  at about 10.8 fps in high detail and 15.2 fps in low detail; GBADoom runs at 22.8 fps there.
+
+Test builds: in `gba/`, `make doom BUILD=build-x TEST_MAP=11 TEST_LOW=1` starts straight in E1M1
+in low detail; `TEST_LOCKSTEP=1` ties game time to presented frames and prints a checksum of each
+frame, so two builds can be checked for identical pictures; `tools/harness` has the headless mGBA
+harness, an FPS counter (`fps.py`) and a sampling profiler (`profile.py`).
+
 ## Upstream
 
 - The original rp2040-doom README is in [README-rp2040.md](README-rp2040.md).
