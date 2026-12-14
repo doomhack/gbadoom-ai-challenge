@@ -809,7 +809,7 @@ static inline int gba_y_kept(int y) { return (y % 5) != 1; }       // y*4/5 repe
 
 // screen row offset for each source row, or GBA_ROW_DROPPED where the row is dropped
 #define GBA_ROW_DROPPED 0xffff
-static uint16_t gba_row_ofs[SCREENHEIGHT] GBA_FAST_BSS;
+static uint16_t gba_row_ofs[SCREENHEIGHT];   // in spare VRAM (gba.ld)
 
 static void gba_init_rows(void) {
     for (int y = 0; y < SCREENHEIGHT; y++)

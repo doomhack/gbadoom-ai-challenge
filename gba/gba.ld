@@ -13,6 +13,9 @@ MEMORY {
   /* OBJ tile VRAM after the COLORMAP copy (34 * 256 bytes at 0x06014000), unused in Mode 4.
      16/32-bit accesses only (no byte writes); 16-bit reads cost 1 cycle, 32-bit 2. */
   vram  : ORIGIN = 0x06016200, LENGTH = 0x1E00
+  /* the 2.5 KB left unused after each 38,400-byte Mode 4 page */
+  vgap0 : ORIGIN = 0x06009600, LENGTH = 0xA00
+  vgap1 : ORIGIN = 0x06013600, LENGTH = 0xA00
 }
 SECTIONS {
   .text : {
@@ -47,11 +50,22 @@ SECTIONS {
   /* renderer arrays read every column or span; never written a byte at a time. Zeroed by main(). */
   .vram_bss (NOLOAD) : ALIGN(4) {
     __vram_bss_start = .;
-    *(.bss.floorclip .bss.ceilingclip .bss.spanstart .bss.yslope .bss.xtoviewangle)
-    *(.bss.cachedheight .bss.cacheddistance .bss.cachedxstep .bss.cachedystep)
+    *(.bss.gba_flat_cache .bss.floorclip .bss.ceilingclip .bss.spanstart .bss.yslope)
     . = ALIGN(4);
     __vram_bss_end = .;
   } > vram
+  .vgap0_bss (NOLOAD) : ALIGN(4) {
+    __vgap0_bss_start = .;
+    *(.bss.xtoviewangle .bss.gba_row_ofs)
+    . = ALIGN(4);
+    __vgap0_bss_end = .;
+  } > vgap0
+  .vgap1_bss (NOLOAD) : ALIGN(4) {
+    __vgap1_bss_start = .;
+    *(.bss.cachedheight .bss.cacheddistance .bss.cachedxstep .bss.cachedystep)
+    . = ALIGN(4);
+    __vgap1_bss_end = .;
+  } > vgap1
 
   .ewram : ALIGN(4) {
     __ewram_start = .;
