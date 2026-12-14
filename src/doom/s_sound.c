@@ -709,6 +709,13 @@ void S_ChangeMusic(int musicnum, int looping)
     // shutdown old music
     S_StopMusic();
 
+#if GBA_DOOM
+    {
+        // the GBA music module finds the song by name in its own audio data
+        extern const char *gba_music_name;
+        gba_music_name = DEH_String(music->name);
+    }
+#endif
     // get lumpnum if neccessary
     if (!music->lumpnum)
     {

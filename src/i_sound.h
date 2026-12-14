@@ -264,7 +264,12 @@ extern int snd_musicdevice;
 extern int snd_sfxdevice;
 #else
 #define snd_sfxdevice SNDDEVICE_SB
+#if GBA_DOOM
+// GBA Doom: music is scored against Chocolate Doom's GUS mode (D_INTRO rather than the OPL D_INTROA)
+#define snd_musicdevice SNDDEVICE_GUS
+#else
 #define snd_musicdevice SNDDEVICE_SB
+#endif
 #endif
 extern int snd_samplerate;
 extern int snd_cachesize;

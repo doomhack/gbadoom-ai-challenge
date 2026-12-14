@@ -28,6 +28,8 @@ all: $(BUILD)/aidoom.gba
 # (both from: whd_gen file.wad file.whd -no-super-tiny -gba-gfx file.gfx)
 WHD     ?= ../wads/doom1.whd
 GFX     ?= $(WHD:.whd=.gfx)
+# audio: mkaudio file.snd ../music/dgguspat file.wad (see tools/mkaudio)
+SND     ?= $(WHD:.whd=.snd)
 include game.mk
 PLAT_C  := $(wildcard platform/*.c)
 PLAT_ASM := $(filter-out platform/gba_whd.S,$(wildcard platform/*.S))
@@ -42,9 +44,9 @@ $(BUILD)/plat/%.o: platform/%.c $(wildcard platform/*.h platform/*.inc)
 $(BUILD)/plat/%.o: platform/%.S
 	@mkdir -p $(dir $@)
 	$(CC) $(ARCH) -c $< -o $@
-$(BUILD)/plat/gba_whd.o: platform/gba_whd.S $(WHD) $(GFX)
+$(BUILD)/plat/gba_whd.o: platform/gba_whd.S $(WHD) $(GFX) $(SND)
 	@mkdir -p $(dir $@)
-	$(CC) $(ARCH) -DWHD_FILE='"$(abspath $(WHD))"' -DGFX_FILE='"$(abspath $(GFX))"' -c $< -o $@
+	$(CC) $(ARCH) -DWHD_FILE='"$(abspath $(WHD))"' -DGFX_FILE='"$(abspath $(GFX))"' -DSND_FILE='"$(abspath $(SND))"' -c $< -o $@
 $(BUILD)/doom.elf: $(BUILD)/crt0.o $(GAME_OBJS) $(PLAT_OBJS) gba.ld
 	$(CXX) $(LDFLAGS) $(WRAP) -Wl,-Map,$(BUILD)/doom.map $(BUILD)/crt0.o $(GAME_OBJS) $(PLAT_OBJS) -o $@
 $(BUILD)/doom.gba: $(BUILD)/doom.elf

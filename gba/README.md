@@ -24,6 +24,26 @@ An AI-built Doom port for the Game Boy Advance. Plan: https://claude.ai/artifact
 ### Controls
 A fire/use-in-menus, B use, D-pad move/turn, L/R strafe, Start menu, Select automap.
 
+## Audio (M4): GUS music and sound effects
+Audio is scored against Chocolate Doom with GUS music, so the GBA plays the same thing Chocolate's GUS mode
+does: the MUS lumps converted as mus2mid.c does, played by a fixed-point port of SDL_mixer's Timidity
+(`platform/gba_synth.c`) with the GUS patches in `../music/dgguspat`, mapped by the WAD's DMXGUS lump as
+Chocolate's gusconf.c does. Sound effects use Chocolate's SDL mixing (8 channels, same pan/volume law, no
+pitch shift). Output is 8-bit stereo DirectSound at 13379 Hz, mixed in the VBlank interrupt
+(`platform/gba_sound.c`, ARM mixer in `platform/gba_mix.S`); it costs about 11% of the CPU (demo1 busy
+stretch 10.2 -> 8.9 fps).
+
+Each ROM needs a `.snd` blob next to its WHD (`SND ?= $(WHD:.whd=.snd)`), made offline:
+
+    g++ -O2 tools/mkaudio/mkaudio.cpp -o mkaudio
+    ./mkaudio ../wads/doom1.snd ../music/dgguspat ../wads/doom1.wad      # [pwad.wad ...] [-spf N] [-all]
+    make doom WHD=../wads/doom1.whd
+
+Checking against the reference: `tools/synthtest` renders a song from a blob on the host (same synth code),
+and `mgba_harness -a out.raw` records the ROM's audio (16-bit stereo, 44100 Hz). The music matches a
+Timidity render to within a few percent in level and spectrum; the remaining differences are the 6-bit
+per-voice volume steps and the lower output rate.
+
 ## Headless harness
 `tools/harness/mgba_harness.c` links against libmgba (built from mGBA 0.10.5 source with
 `-DBUILD_QT=OFF -DBUILD_SDL=OFF -DBUILD_PERF=ON`) and runs a ROM headless:

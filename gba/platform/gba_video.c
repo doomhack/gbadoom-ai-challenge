@@ -72,6 +72,7 @@ static volatile uint8_t palette_pending;
 static int8_t next_pal = 0;
 volatile uint32_t gba_vblank_count;
 void gba_input_vblank(void);
+void gba_sound_vblank(void);
 
 GBA_IWRAM_CODE static void vblank_isr(void) {
     uint16_t flags = REG_IF;
@@ -89,6 +90,9 @@ GBA_IWRAM_CODE static void vblank_isr(void) {
             for (int i = 0; i < 128; i++) dst[i] = src[i];
             palette_pending = 0;
         }
+        REG_IF = IRQ_VBLANK;
+        BIOS_IF |= IRQ_VBLANK;
+        gba_sound_vblank();
     }
     REG_IF = flags;
     BIOS_IF |= flags;
@@ -141,9 +145,13 @@ static void frame_stats(uint32_t present_us) {
     stat_draw_us += now - draw_start_us;
     if (++stat_frames == 64) {
         uint32_t dt = now - stat_start_us;
-        printf("FPS %lu.%02lu tic=%d draw=%lums present=%lums per frame\n", (unsigned long)(6400000000ull / dt / 100),
+        extern volatile uint32_t gba_sound_mix_ticks;   /* 262144 Hz ticks spent mixing audio */
+        uint32_t audio_ticks = gba_sound_mix_ticks;
+        gba_sound_mix_ticks = 0;
+        printf("FPS %lu.%02lu tic=%d draw=%lums present=%lums per frame audio=%lu.%lu%%\n", (unsigned long)(6400000000ull / dt / 100),
                (unsigned long)(6400000000ull / dt % 100), gametic, (unsigned long)(stat_draw_us / 64000),
-               (unsigned long)(stat_present_us / 64000));
+               (unsigned long)(stat_present_us / 64000), (unsigned long)(audio_ticks * 3815ull / dt / 10),
+               (unsigned long)(audio_ticks * 3815ull / dt % 10));
         stat_frames = 0;
         stat_present_us = 0;
         stat_draw_us = 0;
@@ -175,10 +183,13 @@ static void present_frame(void) {
     int bar = V_GbaBarVersion() != page_bar_version[shown_page ^ 1];
     int first = gba_frame_target == page ? GBA_ST_ROW0 : 0;   // the view is already in the page
     int last = bar ? GBA_SCREEN_H : GBA_ST_ROW0;
-    if (last > first) {
-        REG_DMA3SAD = (uint32_t)(gba_screen + first * GBA_SCREEN_W);
-        REG_DMA3DAD = (uint32_t)(page + first * GBA_SCREEN_W);
-        REG_DMA3CNT = DMA_ENABLE | DMA_32 | (GBA_SCREEN_W * (last - first) / 4);
+    /* copied in 16-row pieces: interrupts wait while a DMA runs, and the sound restart in
+     * VBlank only has about a millisecond of slack */
+    for (int row = first; row < last; row += 16) {
+        int n = last - row < 16 ? last - row : 16;
+        REG_DMA3SAD = (uint32_t)(gba_screen + row * GBA_SCREEN_W);
+        REG_DMA3DAD = (uint32_t)(page + row * GBA_SCREEN_W);
+        REG_DMA3CNT = DMA_ENABLE | DMA_32 | (GBA_SCREEN_W * n / 4);
     }
     page_bar_version[shown_page ^ 1] = V_GbaBarVersion();
     gba_frame_target = gba_screen;

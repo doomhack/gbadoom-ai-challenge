@@ -10,11 +10,13 @@
      -c FILE       log presented frames: "F n" for a Mode 4/5 page flip at frame n, "C n" when the
                    picture changed (tools/harness/fps.py turns this into FPS and 1% lows)
      -q            hide mGBA log output below warning level, except the game's debug printf
+     -a FILE       record the audio output as raw 16-bit stereo PCM at 44100 Hz to FILE
    The run stops early, two frames after the game logs an error (I_Error, panic, assert).
    Build: gcc -O2 <mgba C_DEFINES from build/CMakeFiles/mgba.dir/flags.make> mgba_harness.c -I<mgba>/include
    -I<mgba>/build/include -I<mgba>/src -L<mgba>/build -lmgba (the defines must match libmgba).
    The game's printf output (mGBA debug registers) is printed to stdout with a frame number. */
 #include <mgba/core/core.h>
+#include <mgba/core/blip_buf.h>
 #include <mgba/core/config.h>
 #include <mgba/core/log.h>
 #include <mgba/core/timing.h>
@@ -30,6 +32,7 @@ static int g_frame;
 static FILE *g_prof_lr;   // -l file: the link register at each profile sample (callers of leaf functions)
 static FILE *g_changes;   // -c file: page flips and picture changes
 static int g_quiet;
+static FILE *g_audio;   // -a file: raw 16-bit stereo audio at 44100 Hz
 static int g_fatal_frames = -1; /* frames left to run after the game logs an error */
 
 static void log_cb(struct mLogger *logger, int category, enum mLogLevel level, const char *fmt, va_list args) {
@@ -95,6 +98,9 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "-c") && i + 1 < argc) {
             g_changes = fopen(argv[++i], "w");
             if (!g_changes) { perror(argv[i]); return 2; }
+        } else if (!strcmp(argv[i], "-a") && i + 1 < argc) {
+            g_audio = fopen(argv[++i], "wb");
+            if (!g_audio) { perror(argv[i]); return 2; }
         } else if (!strcmp(argv[i], "-q")) g_quiet = 1;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -111,6 +117,11 @@ int main(int argc, char **argv) {
     if (!mCoreLoadFile(core, argv[1])) { fprintf(stderr, "load failed\n"); return 1; }
     core->reset(core);
     g_core = core;
+    if (g_audio) {
+        core->setAudioBufferSize(core, 4096);
+        blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), 44100);
+        blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), 44100);
+    }
     if (g_prof) {
         prof_event.context = &prof_event;
         mTimingSchedule(core->timing, &prof_event, PROF_PERIOD);
@@ -123,6 +134,17 @@ int main(int argc, char **argv) {
             if (g_frame >= keys[k].frame && g_frame < keys[k].frame + keys[k].dur) held |= keys[k].mask;
         core->setKeys(core, held);
         core->runFrame(core);
+        if (g_audio) {
+            static int16_t abuf[4096 * 2];
+            blip_t *l = core->getAudioChannel(core, 0), *r = core->getAudioChannel(core, 1);
+            int avail;
+            while ((avail = blip_samples_avail(l)) > 0) {
+                if (avail > 4096) avail = 4096;
+                int got = blip_read_samples(l, abuf, avail, true);
+                blip_read_samples(r, abuf + 1, avail, true);
+                fwrite(abuf, 4, (size_t)got, g_audio);
+            }
+        }
         if (g_fatal_frames >= 0 && g_fatal_frames-- == 0) { g_frame++; break; }
         if (g_changes) {
             /* like Zak's mgba-profiler: a Mode 4/5 page flip counts as a presented frame; for games
