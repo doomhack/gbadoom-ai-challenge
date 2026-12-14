@@ -69,7 +69,7 @@ The GBA work replaces the parts that assume a much faster CPU (133 MHz and up, a
 - **M2 (in progress):** Chocolate Doom's own renderer (walls, visplanes, sprites, melt, intermission
   and finale screens) runs at 240x160 from uncompressed graphics in ROM, with the hot loops in ARM
   code in IWRAM. Vanilla's low detail mode is supported. Standing at the E1M1 start in mGBA it runs
-  at about 12.5 fps in high detail and 19.4 fps in low detail; GBADoom runs at 22.8 fps there.
+  at about 12.8 fps in high detail and 19.5 fps in low detail; GBADoom runs at 22.8 fps there.
 
 Test builds: in `gba/`, `make doom BUILD=build-x TEST_MAP=11 TEST_LOW=1` starts straight in E1M1
 in low detail; `TEST_LOCKSTEP=1` ties game time to presented frames and prints a checksum of each

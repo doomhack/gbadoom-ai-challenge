@@ -393,13 +393,15 @@ GBA_HOT void R_RenderSegLoop(void) {
             unsigned index = scale >> LIGHTSCALESHIFT;
             if (index >= MAXLIGHTSCALE) index = MAXLIGHTSCALE - 1;
             cmap = colormaps + lights[index] * 256;
-            iscale = 0xffffffffu / (unsigned) scale;
-            step9 = (uint32_t) iscale << 9;
         }
+        // the division is only needed when a column is actually drawn (never 0 once computed)
+#define GBA_NEED_ISCALE() if (!iscale) { iscale = 0xffffffffu / (unsigned) scale; step9 = (uint32_t) iscale << 9; }
 
         if (mid_tex) {
-            if (yl <= yh)
+            if (yl <= yh) {
+                GBA_NEED_ISCALE()
                 gba_wall_column(x, yl, yh, midmid, step9, iscale, gfx + mid_cols[texturecolumn & mid_mask], cmap);
+            }
             cclip[x] = vheight;
             fclip[x] = -1;
         } else {
@@ -408,6 +410,7 @@ GBA_HOT void R_RenderSegLoop(void) {
                 ph += phs;
                 if (mid >= fc) mid = fc - 1;
                 if (mid >= yl) {
+                    { GBA_NEED_ISCALE() }
                     gba_wall_column(x, yl, mid, topmid, step9, iscale, gfx + top_cols[texturecolumn & top_mask], cmap);
                     cclip[x] = cc = mid;
                 } else
@@ -420,6 +423,7 @@ GBA_HOT void R_RenderSegLoop(void) {
                 pl += pls;
                 if (mid <= cc) mid = cc + 1;
                 if (mid <= yh) {
+                    { GBA_NEED_ISCALE() }
                     gba_wall_column(x, mid, yh, botmid, step9, iscale, gfx + bot_cols[texturecolumn & bot_mask], cmap);
                     fclip[x] = mid;
                 } else
