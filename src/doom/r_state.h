@@ -57,7 +57,12 @@ extern flatname_t	whd_flattranslation[NUM_SPECIAL_FLATS];
 extern const uint8_t *whd_specialtoflat;
 #define whd_flattospecial (&whd_specialtoflat[NUM_SPECIAL_FLATS])
 extern texturename_t 	whd_texturetranslation[NUM_SPECIAL_TEXTURES];
-#define flat_translation(f) ((f)<NUM_SPECIAL_FLATS?whd_flattranslation[f]:(f))
+// flats keep their WAD order; only the animated ("special") ones have a special index, through
+// which the animation translation runs: flat -> special -> animated special -> flat
+static inline int flat_translation(int f) {
+    int special = whd_flattospecial[f];
+    return special == 0xff ? f : whd_specialtoflat[whd_flattranslation[special]];
+}
 #define texture_translation(t) ((t)<NUM_SPECIAL_TEXTURES?whd_texturetranslation[t]:(t))
 #endif
 
