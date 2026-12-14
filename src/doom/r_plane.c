@@ -454,6 +454,69 @@ R_MakeSpans
 }
 
 
+#if GBA_RENDER
+// Flats are read at random, so a flat that covers a lot of the screen is read from a copy in
+// IWRAM (1-cycle bus) instead of ROM. Planes are grouped by flat so each flat is copied at most
+// once a frame, and the flat already in the cache from last frame is drawn first.
+static uint32_t gba_flat_cache[64 * 64 / 4] GBA_FAST_BSS;
+static const byte *gba_flat_cached;
+static visplane_t *gba_plane_order[MAXVISPLANES];
+static const byte *gba_plane_src[MAXVISPLANES];
+static uint8_t gba_plane_load[MAXVISPLANES];
+
+static __attribute__((noinline)) int gba_plane_area(const visplane_t *pl) {
+    int area = 0;
+    for (int x = pl->minx; x <= pl->maxx; x++)
+        if (pl->top[x] <= pl->bottom[x])
+            area += pl->bottom[x] - pl->top[x] + 1;
+    return area;
+}
+
+static __attribute__((noinline)) int gba_order_planes(void) {
+    static const byte *src_of[MAXVISPLANES];
+    int n = 0;
+    for (visplane_t *pl = visplanes; pl < lastvisplane; pl++) {
+        if (pl->minx > pl->maxx || pl->picnum == skyflatnum)
+            continue;
+        const byte *src = gba_flat(flat_translation(pl->picnum));
+        // insertion sort: the cached flat's planes first, then by flat
+        uintptr_t key = src == gba_flat_cached ? 0 : (uintptr_t)src;
+        int i = n++;
+        while (i > 0) {
+            const byte *o = src_of[i - 1];
+            if ((o == gba_flat_cached ? 0 : (uintptr_t)o) <= key)
+                break;
+            gba_plane_order[i] = gba_plane_order[i - 1];
+            src_of[i] = o;
+            i--;
+        }
+        gba_plane_order[i] = pl;
+        src_of[i] = src;
+    }
+    for (int i = 0; i < n;) {
+        const byte *src = src_of[i];
+        int j = i, area = 0;
+        while (j < n && src_of[j] == src)
+            j++;
+        int load = 0;
+        if (src != gba_flat_cached) {
+            for (int k = i; k < j && area < GBA_FLAT_CACHE_MIN_AREA; k++)
+                area += gba_plane_area(gba_plane_order[k]);
+            load = area >= GBA_FLAT_CACHE_MIN_AREA;
+            if (load)
+                gba_flat_cached = src;
+        }
+        for (int k = i; k < j; k++) {
+            visplane_t *pl = gba_plane_order[k];
+            gba_plane_load[k] = load && k == i;
+            gba_plane_src[pl - visplanes] = src == gba_flat_cached ? (const byte *)gba_flat_cache : src;
+        }
+        i = j;
+    }
+    return n;
+}
+#endif
+
 #if !NO_VISPLANE_GUTS
 //
 // R_DrawPlanes
@@ -483,9 +546,18 @@ GBA_HOT void R_DrawPlanes(void) {
 
 #endif
 
+#if GBA_RENDER
+    // Sky first, then the flat planes grouped by flat (see gba_order_planes); planes never
+    // overlap, so the order does not change the picture.
+    int gba_n = gba_order_planes();
+    for (pl = visplanes; pl < lastvisplane; pl++) {
+        if (pl->minx > pl->maxx || pl->picnum != skyflatnum)
+            continue;
+#else
     for (pl = visplanes; pl < lastvisplane; pl++) {
         if (pl->minx > pl->maxx)
             continue;
+#endif
 
 
         // sky flat
@@ -525,34 +597,21 @@ GBA_HOT void R_DrawPlanes(void) {
             }
             continue;
         }
+#if GBA_RENDER
+    }
+    for (int gi = 0; gi < gba_n; gi++) {
+        pl = gba_plane_order[gi];
+        if (gba_plane_load[gi]) {    // DMA the flat into the IWRAM cache
+            *(volatile uint32_t *)0x040000D4 = (uint32_t)gba_flat(flat_translation(pl->picnum));
+            *(volatile uint32_t *)0x040000D8 = (uint32_t)gba_flat_cache;
+            *(volatile uint32_t *)0x040000DC = 0x84000000u | (64 * 64 / 4);
+        }
+#endif
 
 #if !NO_DRAW_VISPLANES
         // regular flat
 #if GBA_RENDER
-            {
-                // Flats are read at random, so a wide plane reads its flat from a copy in IWRAM
-                // (1-cycle bus) rather than ROM. The copy is kept until another flat needs it.
-                static uint32_t flat_cache[64 * 64 / 4] GBA_FAST_BSS;
-                static const byte *flat_cached;
-                const byte *src = gba_flat(flat_translation(pl->picnum));
-                int area = 0;
-                if (src != flat_cached && (pl->maxx - pl->minx + 1) * viewheight >= GBA_FLAT_CACHE_MIN_AREA) {
-                    for (int cx = pl->minx; cx <= pl->maxx; cx++)
-                        if (pl->top[cx] <= pl->bottom[cx])
-                            area += pl->bottom[cx] - pl->top[cx] + 1;
-                }
-                if (src != flat_cached && area >= GBA_FLAT_CACHE_MIN_AREA) {
-                    *(volatile uint32_t *)0x040000D4 = (uint32_t)src;
-                    *(volatile uint32_t *)0x040000D8 = (uint32_t)flat_cache;
-                    *(volatile uint32_t *)0x040000DC = 0x84000000u | (64 * 64 / 4);
-                    flat_cached = src;
-                }
-#ifdef GBA_FLAT_EXPERIMENT
-                ds_source = (const byte *)flat_cache; (void)area;
-#else
-                ds_source = src == flat_cached ? (const byte *)flat_cache : src;
-#endif
-            }
+            ds_source = gba_plane_src[pl - visplanes];
 #else
                 lumpnum = firstflat + flattranslation[pl->picnum];
             ds_source = W_CacheLumpNum(lumpnum, PU_STATIC);

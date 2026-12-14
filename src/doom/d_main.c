@@ -508,6 +508,9 @@ void D_RunFrame()
         {
             nowtime = I_GetTime ();
             tics = nowtime - wipestart;
+#if GBA_TEST_LOCKSTEP
+            if (tics <= 0) I_Sleep(1);   // advances the test clock
+#endif
         } while (tics <= 0);
         wipestart = nowtime;
         wipe = !gba_wipe_melt(tics);

@@ -181,6 +181,15 @@ void pd_end_frame(int wipe) {
     if (wipe || gamestate != GS_LEVEL || menuactive || viewheight > GBA_SCREEN_H * 168 / 200)
         V_GbaBarDamaged();
     if (pre_wipe_state == PRE_WIPE_EXTRA_FRAME_NEEDED) pre_wipe_state = PRE_WIPE_EXTRA_FRAME_DONE;
+#if GBA_TEST_LOCKSTEP
+    if (!wipe) {
+        extern int gba_lockstep_tic;
+        uint32_t h = 2166136261u;
+        for (unsigned i = 0; i < sizeof(gba_screen); i++) h = (h ^ gba_screen[i]) * 16777619u;
+        printf("FRAMESUM %d %08lx\n", gametic, (unsigned long)h);
+        gba_lockstep_tic++;
+    }
+#endif
     if (!wipe) present_frame();   // a wipe keeps showing the old frame: gba_wipe_start() takes over
 }
 
