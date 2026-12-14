@@ -458,7 +458,7 @@ typedef struct vissprite_s
     int			x1;
     int			x2;
 
-#if !DOOM_TINY
+#if !DOOM_TINY || GBA_RENDER
     // for line side calculation
     fixed_t		gx;
     fixed_t		gy;		

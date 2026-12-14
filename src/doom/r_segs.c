@@ -130,9 +130,12 @@ R_RenderMaskedSegRange
     //   for horizontal / vertical / diagonal. Diagonal?
     // OPTIMIZE: get rid of LIGHTSEGSHIFT globally
     curline = ds->curline;
-    frontsector = curline->frontsector;
-    backsector = curline->backsector;
-    texnum = texturetranslation[curline->sidedef->midtexture];
+    frontsector = seg_frontsector(curline);
+    backsector = seg_backsector(curline);
+    texnum = texture_translation(side_midtexture(seg_sidedef(curline)));
+#if GBA_RENDER
+    framedrawable_t *maskedtex = lookup_masked_texture(texnum);
+#endif
 
     lightnum = (frontsector->lightlevel >> LIGHTSEGSHIFT) + extralight;
 
@@ -156,16 +159,16 @@ R_RenderMaskedSegRange
     mceilingclip = ds->sprtopclip;
 
     // find positioning
-    if (curline->linedef->flags & ML_DONTPEGBOTTOM) {
+    if (line_flags(seg_linedef(curline)) & ML_DONTPEGBOTTOM) {
         dc_texturemid = frontsector->rawfloorheight > backsector->rawfloorheight
                         ? sector_floorheight(frontsector) : sector_floorheight(backsector);
-        dc_texturemid = dc_texturemid + textureheight[texnum] - viewz;
+        dc_texturemid = dc_texturemid + texture_height(texnum) - viewz;
     } else {
         dc_texturemid = frontsector->rawceilingheight < backsector->rawceilingheight
                         ? sector_ceilingheight(frontsector) : sector_ceilingheight(backsector);
         dc_texturemid = dc_texturemid - viewz;
     }
-    dc_texturemid += curline->sidedef->rowoffset;
+    dc_texturemid += side_rowoffset(seg_sidedef(curline));
 
 #if !USE_LIGHTMAP_INDEXES
     if (fixedcolormap)
@@ -208,8 +211,12 @@ R_RenderMaskedSegRange
             pd_scale = spryscale;
 #endif
             // draw the texture
+#if GBA_RENDER
+            col = (column_t *) R_GetMaskedColumn(maskedtex, maskedtexturecol[dc_x]);
+#else
             col = (column_t *) (
                     (byte *) R_GetColumn(texnum, maskedtexturecol[dc_x]) - 3);
+#endif
 
 //            printf("Draw masked column %d %08x %08x\n", dc_x, sprtopscreen, spryscale);
             R_DrawMaskedColumn(col);
@@ -286,7 +293,7 @@ void R_RenderSegLoop(void) {
                 ceilingplane->top[rw_x] = top;
                 ceilingplane->bottom[rw_x] = bottom;
 #endif
-#if PICO_DOOM
+#if PICO_DOOM && !GBA_RENDER
                 if (frontsector->ceilingpic != skyflatnum) {
                     pd_add_plane_column(rw_x, top, bottom, rw_scale + EPSILON, false, ceilingplane - visplanes);
                 } else {
@@ -342,7 +349,7 @@ void R_RenderSegLoop(void) {
                 floorplane->top[rw_x] = top;
                 floorplane->bottom[rw_x] = bottom;
 #endif
-#if PICO_DOOM
+#if PICO_DOOM && !GBA_RENDER
                 pd_add_plane_column(rw_x, top, bottom, rw_scale + EPSILON, true, floorplane - visplanes);
 #endif
             }

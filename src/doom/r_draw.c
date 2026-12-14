@@ -798,6 +798,7 @@ R_InitBuffer
 // Also draws a beveled edge.
 //
 void R_FillBackScreen(void) {
+#if !GBA_RENDER // the GBA view always fills the screen width: there is no border to draw
     should_be_const byte *src;
     pixel_t *dest;
     int x;
@@ -890,6 +891,7 @@ void R_FillBackScreen(void) {
                 W_CacheLumpName(DEH_String("brdr_br"), PU_CACHE));
 
     V_RestoreBuffer();
+#endif
 }
 
 
@@ -964,7 +966,7 @@ void R_DrawViewBorder(void) {
 // Could be read from a lump instead.
 //
 void R_InitTranslationTables(void) {
-#if !DOOM_TINY
+#if !DOOM_TINY || GBA_RENDER
     int i;
 
     byte *tt = Z_Malloc(256 * 3, PU_STATIC, 0);

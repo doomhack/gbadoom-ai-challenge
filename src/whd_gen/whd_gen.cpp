@@ -769,7 +769,7 @@ T get_field_inc(const std::vector<uint8_t> &data, int &offset) {
 }
 
 static void usage() {
-    throw std::invalid_argument("usage: whd_gen <wad_in> <whd_out>");
+    throw std::invalid_argument("usage: whd_gen <wad_in> <whd_out> [-no-super-tiny] [-gba-gfx <gfx_out>]");
 }
 
 std::set<std::string> music_lumpnames = {
@@ -4716,8 +4716,20 @@ std::vector<uint8_t> png_to_patch(wad& wad, const char *prefix, const char *name
 }
 #endif
 
+void write_gba_gfx(wad &orig, const std::map<std::string, int> &tex_numbers, int numtextures, const char *filename);
+
 int main(int argc, const char **argv) {
     hash = 0;
+    // GBA Doom: "-gba-gfx <file>" (anywhere on the command line) also writes uncompressed graphics for the GBA renderer
+    const char *gba_gfx_file = nullptr;
+    for (int i = 1; i + 1 < argc; i++) {
+        if (!strcmp(argv[i], "-gba-gfx")) {
+            gba_gfx_file = argv[i + 1];
+            for (int j = i; j + 2 < argc + 1; j++) argv[j] = argv[j + 2];
+            argc -= 2;
+            break;
+        }
+    }
     int argn = 1;
     auto next_arg = [&](bool required = true) {
         if (argn >= argc) {
@@ -4732,6 +4744,7 @@ int main(int argc, const char **argv) {
     try {
         const char *wad_name = next_arg();
         auto wad = wad::read(wad_name);
+        auto orig_wad = wad; // untouched copy for -gba-gfx
         int size = 0;
         for(const auto &e : wad.get_lumps()) {
             size += e.second.data.size();
@@ -4841,6 +4854,9 @@ int main(int argc, const char **argv) {
 
         // do this before patches for now
         auto tex_index = convert_textures(wad);
+        if (gba_gfx_file) {
+            write_gba_gfx(orig_wad, tex_index.lookup, (int)tex_index.textures.size(), gba_gfx_file);
+        }
 
 
         for(auto &s : named_lumps) name_required.insert(s);

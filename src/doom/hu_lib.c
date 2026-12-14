@@ -146,7 +146,7 @@ void HUlib_eraseTextLine(hu_textline_t* l)
     // and the text must either need updating or refreshing
     // (because of a recent change back from the automap)
 
-#if !NO_RDRAW
+#if !NO_RDRAW && !GBA_RENDER
     if (!automapactive &&
 	viewwindowx && l->needsupdate)
     {

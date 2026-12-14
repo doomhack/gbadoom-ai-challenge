@@ -507,7 +507,11 @@ void R_DrawPlanes(void) {
                 if (dc_yl <= dc_yh) {
                     angle = (viewangle + xtoviewangle[x]) >> ANGLETOSKYSHIFT;
                     dc_x = x;
+#if GBA_RENDER
+                    dc_source = R_GetColumn(skytexture_fd, angle);
+#else
                     dc_source = R_GetColumn(skytexture, angle);
+#endif
 #if PD_COLUMNS
                     pd_add_column(PDCOL_SKY);
 #endif
@@ -521,8 +525,12 @@ void R_DrawPlanes(void) {
 
 #if !NO_DRAW_VISPLANES
         // regular flat
+#if GBA_RENDER
+            ds_source = gba_flat(flat_translation(pl->picnum));
+#else
                 lumpnum = firstflat + flattranslation[pl->picnum];
             ds_source = W_CacheLumpNum(lumpnum, PU_STATIC);
+#endif
 
             planeheight = abs(pl->height-viewz);
             light = (pl->lightlevel >> LIGHTSEGSHIFT)+extralight;

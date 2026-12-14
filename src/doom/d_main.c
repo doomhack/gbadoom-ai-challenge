@@ -228,7 +228,7 @@ boolean D_Display (void)
     if (gamestate == GS_LEVEL && gametic)
 	HU_Erase();
 
-#if !PD_COLUMNS
+#if !PD_COLUMNS && !GBA_RENDER
     // do buffered drawing
     switch (gamestate)
     {

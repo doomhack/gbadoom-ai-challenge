@@ -10,7 +10,7 @@ GAME_C := tiny_huff.c musx_decoder.c image_decoder.c d_event.c d_iwad.c d_loop.c
 	p_lights.c p_map.c p_maputl.c p_mobj.c p_plats.c p_pspr.c p_saveg.c p_setup.c p_sight.c p_spec.c p_switch.c \
 	p_telept.c p_tick.c p_user.c r_bsp.c r_data_whd.c r_data.c r_draw.c r_main.c r_plane.c r_segs.c r_sky.c \
 	r_things.c s_sound.c sounds.c st_lib.c st_stuff.c wi_stuff.c) adpcm-xq/adpcm-lib.c
-GAME_CXX := pd_render.cpp
+GAME_CXX :=
 
 GAME_INC := -Ishim -Iplatform -I$(SRC) -I$(SRC)/doom -I$(SRC)/adpcm-xq -I$(SRC)/pico -include pico.h
 GAME_OBJS := $(GAME_C:%.c=$(BUILD)/game/%.o) $(GAME_CXX:%.cpp=$(BUILD)/game/%.o)
