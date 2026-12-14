@@ -6,7 +6,8 @@
      -p FILE       sample the CPU program counter every 1024 cycles and write the raw samples
                    (uint32 little-endian) to FILE, for tools/harness/profile.py
      -P N          start sampling at frame N
-     -c FILE       write the number of every frame whose picture differs from the previous one
+     -c FILE       log presented frames: "F n" for a Mode 4/5 page flip at frame n, "C n" when the
+                   picture changed (tools/harness/fps.py turns this into FPS and 1% lows)
      -q            hide mGBA log output below warning level, except the game's debug printf
    The run stops early, two frames after the game logs an error (I_Error, panic, assert).
    Build: gcc -O2 <mgba C_DEFINES from build/CMakeFiles/mgba.dir/flags.make> mgba_harness.c -I<mgba>/include
@@ -17,13 +18,15 @@
 #include <mgba/core/log.h>
 #include <mgba/core/timing.h>
 #include <mgba/internal/arm/arm.h>
+#include <mgba/internal/gba/gba.h>
+#include <mgba/internal/gba/io.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static int g_frame;
-static FILE *g_changes;   // -c file: number of every frame whose picture differs from the previous one
+static FILE *g_changes;   // -c file: page flips and picture changes
 static int g_quiet;
 static int g_fatal_frames = -1; /* frames left to run after the game logs an error */
 
@@ -114,10 +117,19 @@ int main(int argc, char **argv) {
         core->runFrame(core);
         if (g_fatal_frames >= 0 && g_fatal_frames-- == 0) { g_frame++; break; }
         if (g_changes) {
+            /* like Zak's mgba-profiler: a Mode 4/5 page flip counts as a presented frame; for games
+               that don't page flip, a change of the picture does. "F n" / "C n" lines. */
             static color_t *prev;
+            static uint16_t last_dispcnt;
+            uint16_t dispcnt = ((struct GBA *)core->board)->memory.io[REG_DISPCNT >> 1];
+            int mode = dispcnt & 7, lmode = last_dispcnt & 7;
+            if (g_frame > 0 && (mode == 4 || mode == 5) && (lmode == 4 || lmode == 5) &&
+                ((dispcnt ^ last_dispcnt) & 0x10))
+                fprintf(g_changes, "F %d\n", g_frame);
+            last_dispcnt = dispcnt;
             if (!prev) prev = calloc((size_t)w * h, sizeof(color_t));
             if (memcmp(prev, buf, (size_t)w * h * sizeof(color_t))) {
-                fprintf(g_changes, "%d\n", g_frame);
+                fprintf(g_changes, "C %d\n", g_frame);
                 memcpy(prev, buf, (size_t)w * h * sizeof(color_t));
             }
         }
