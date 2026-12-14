@@ -181,6 +181,9 @@ extern  boolean setsizeneeded;
 extern  isb_int8_t showMessages;
 void R_ExecuteSetViewSize (void);
 
+#if GBA_RENDER
+void gba_begin_view(int wipe);
+#endif
 boolean D_Display (void)
 {
 #if PICO_DOOM
@@ -302,7 +305,12 @@ boolean D_Display (void)
     // ...but the level must actually be set up: gamestate starts as GS_LEVEL (0) before the title loop runs.
     if (gamestate == GS_LEVEL && !automapactive && players[displayplayer].mo)
 #endif
+    {
+#if GBA_RENDER
+        gba_begin_view(wipe);
+#endif
 	    R_RenderPlayerView (&players[displayplayer]);
+    }
 
 #if !DOOM_TINY
     if (gamestate == GS_LEVEL && gametic)

@@ -33,7 +33,8 @@ gba_DrawColumn:
     mov     r2, r2, lsl #9
     mov     r3, r3, lsl #9
     rsb     r0, r0, r0, lsl #4          @ yl * 15
-    ldr     r12, =gba_screen
+    ldr     r12, =gba_frame_target
+    ldr     r12, [r12]
     add     r12, r12, r0, lsl #4        @ + yl * 240
     ldr     r0, =dc_x
     ldr     r0, [r0]
@@ -127,7 +128,8 @@ gba_DrawSpan:
     ldr     r12, =ds_y
     ldr     r0, [r12]
     rsb     r0, r0, r0, lsl #4
-    ldr     r12, =gba_screen
+    ldr     r12, =gba_frame_target
+    ldr     r12, [r12]
     add     r12, r12, r0, lsl #4
     ldr     r0, =ds_x1
     ldr     r0, [r0]
@@ -232,7 +234,8 @@ gba_DrawColumnLow:
     mov     r2, r3, lsl #9              @ step
     mov     r3, r12, lsl #9
     rsb     r0, r0, r0, lsl #4
-    ldr     r12, =gba_screen
+    ldr     r12, =gba_frame_target
+    ldr     r12, [r12]
     add     r12, r12, r0, lsl #4
     ldr     r0, =dc_x
     ldr     r0, [r0]
@@ -271,7 +274,8 @@ gba_DrawSpanLow:
     ldr     r12, =ds_y
     ldr     r0, [r12]
     rsb     r0, r0, r0, lsl #4
-    ldr     r12, =gba_screen
+    ldr     r12, =gba_frame_target
+    ldr     r12, [r12]
     add     r12, r12, r0, lsl #4
     ldr     r0, =ds_x1
     ldr     r0, [r0]

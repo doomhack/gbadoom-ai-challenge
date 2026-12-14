@@ -385,6 +385,27 @@ GBA_HOT void R_DrawFuzzColumn(void) {
 // low detail mode version
 
 void R_DrawFuzzColumnLow(void) {
+#if GBA_RENDER
+    // low detail pixels come in equal pairs, so vanilla's two writes are one 16-bit write
+    // (which may go straight to VRAM)
+    if (!dc_yl)
+        dc_yl = 1;
+    if (dc_yh == viewheight - 1)
+        dc_yh = viewheight - 2;
+    int n = dc_yh - dc_yl;
+    if (n < 0)
+        return;
+    uint8_t *d8 = gba_frame_target + dc_yl * GBA_SCREEN_W + 2 * dc_x;
+    const lighttable_t *fuzzmap = colormaps + 6 * 256;
+    do {
+        int c = fuzzmap[d8[fuzzoffset[fuzzpos]]];
+        *(uint16_t *)d8 = (uint16_t)(c | (c << 8));
+        if (++fuzzpos == FUZZTABLE)
+            fuzzpos = 0;
+        d8 += GBA_SCREEN_W;
+    } while (n--);
+    return;
+#endif
     int count;
     pixel_t *dest;
     pixel_t *dest2;
@@ -504,6 +525,21 @@ void R_DrawTranslatedColumn(void) {
 }
 
 void R_DrawTranslatedColumnLow(void) {
+#if GBA_RENDER
+    int n = dc_yh - dc_yl;
+    if (n < 0)
+        return;
+    uint16_t *d = (uint16_t *)(gba_frame_target + dc_yl * GBA_SCREEN_W + 2 * dc_x);
+    fixed_t fs = dc_iscale;
+    fixed_t f = dc_texturemid + (dc_yl - centery) * fs;
+    do {
+        int c = dc_colormap[dc_translation[dc_source[f >> FRACBITS]]];
+        *d = (uint16_t)(c | (c << 8));
+        d += GBA_SCREEN_W / 2;
+        f += fs;
+    } while (n--);
+    return;
+#endif
     int count;
     pixel_t *dest;
     pixel_t *dest2;
