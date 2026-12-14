@@ -1,0 +1,47 @@
+/* Time base: TM0 at 16.78MHz/64 = 262,144 Hz cascading into TM1, giving a 32-bit tick count
+   that wraps after ~4.5 hours. Microseconds = ticks * 15625 / 4096. */
+#include "pico.h"
+#include "gba_hw.h"
+#include "i_timer.h"
+#include "doomtype.h"
+
+static uint32_t high_ticks;  /* extends the 32-bit counter past wrap */
+static uint32_t last_ticks;
+
+void gba_timer_init(void) {
+    REG_TM0CNT_H = 0; REG_TM1CNT_H = 0;
+    REG_TM0CNT_L = 0; REG_TM1CNT_L = 0;
+    REG_TM1CNT_H = TM_ENABLE | TM_CASCADE;
+    REG_TM0CNT_H = TM_ENABLE | TM_FREQ_64;
+}
+
+static uint32_t read_ticks(void) {
+    uint16_t hi, lo, hi2;
+    do {
+        hi = REG_TM1CNT_L;
+        lo = REG_TM0CNT_L;
+        hi2 = REG_TM1CNT_L;
+    } while (hi != hi2);
+    return ((uint32_t)hi << 16) | lo;
+}
+
+uint64_t time_us_64(void) {
+    uint32_t t = read_ticks();
+    if (t < last_ticks) high_ticks++;
+    last_ticks = t;
+    uint64_t ticks = ((uint64_t)high_ticks << 32) | t;
+    return (ticks * 15625u) >> 12;
+}
+
+uint32_t time_us_32(void) { return (uint32_t)time_us_64(); }
+
+void sleep_ms(uint32_t ms) {
+    uint64_t end = time_us_64() + (uint64_t)ms * 1000u;
+    while (time_us_64() < end) {}
+}
+
+int I_GetTime(void) { return (int)((time_us_64() * TICRATE) / 1000000u); }
+int I_GetTimeMS(void) { return (int)(time_us_64() / 1000u); }
+void I_Sleep(int ms) { if (ms > 0) sleep_ms((uint32_t)ms); }
+void I_WaitVBL(int count) { I_Sleep((count * 1000) / 70); }
+void I_InitTimer(void) { gba_timer_init(); }

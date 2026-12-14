@@ -2593,6 +2593,18 @@ void G_TimeDemo (char* name)
  
 boolean G_CheckDemoStatus (void) 
 { 
+#if GBA_DOOM
+    // demo sync check: compare this line with the same line from Chocolate Doom
+    if (demoplayback && players[consoleplayer].mo)
+    {
+        extern int rndindex, prndindex;
+        printf("DEMOEND %s tic=%d rnd=%d prnd=%d x=%d y=%d z=%d hp=%d kills=%d items=%d secret=%d\n",
+               defdemoname, gametic, rndindex, prndindex,
+               players[consoleplayer].mo->xy.x, players[consoleplayer].mo->xy.y, players[consoleplayer].mo->z,
+               players[consoleplayer].health, players[consoleplayer].killcount,
+               players[consoleplayer].itemcount, players[consoleplayer].secretcount);
+    }
+#endif
 
     if (timingdemo)
     { 

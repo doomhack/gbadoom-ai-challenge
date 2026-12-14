@@ -192,7 +192,20 @@ typedef short floor_ceiling_clip_t;
 typedef uint8_t floor_ceiling_clip_t;
 #endif
 
-#if PICO_ON_DEVICE
+#if GBA_DOOM
+// GBA: short pointers index 4-byte units of the 256K EWRAM (0x02000000-0x0203ffff).
+#define SHORTPTR_BASE 0x02000000
+typedef uint16_t shortptr_t;
+static inline void *shortptr_to_ptr(shortptr_t s) {
+    return s ? (void *)(SHORTPTR_BASE + s * 4) : NULL;
+}
+static inline shortptr_t ptr_to_shortptr(void *p) {
+    if (!p) return 0;
+    uintptr_t v = (uintptr_t)p;
+    assert(v>=SHORTPTR_BASE+4 && v < SHORTPTR_BASE + 0x40000 && !(v&3));
+    return (shortptr_t) ((v - SHORTPTR_BASE) >> 2);
+}
+#elif PICO_ON_DEVICE
 #include <assert.h>
 #if !PICO_RP2350
 #define SHORTPTR_BASE 0x20000000

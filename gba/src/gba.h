@@ -12,6 +12,7 @@
 #define DCNT_BG2     0x0400
 #define IWRAM_CODE   __attribute__((section(".iwram"), long_call, noinline, target("arm")))
 #define EWRAM_BSS    __attribute__((section(".sbss")))
+#define IWRAM_BSS    __attribute__((section(".iwram_bss")))
 #define SCREEN_W 240
 #define SCREEN_H 160
 #endif

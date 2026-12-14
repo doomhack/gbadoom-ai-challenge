@@ -1,13 +1,84 @@
-/* Headless mGBA runner: runs a ROM for N frames and writes the last frame as a PPM.
-   Usage: mgba_harness rom.gba frames out.ppm
-   Later milestones add input scripts, per-frame timing and audio capture. */
+/* Headless mGBA runner for automated testing.
+   Usage: mgba_harness rom.gba frames out_prefix [options]
+     -s N          save a screenshot of frame N as out_prefix_N.ppm (repeatable; the last frame is always saved)
+     -k F:MASK:D   hold keys MASK (GBA KEYINPUT bits, hex: A=1 B=2 Select=4 Start=8 Right=10 Left=20 Up=40 Down=80 R=100 L=200;
+                   OR them together) from frame F for D frames (repeatable)
+     -p FILE       sample the CPU program counter every 1024 cycles and write the raw samples
+                   (uint32 little-endian) to FILE, for tools/harness/profile.py
+     -q            hide mGBA log output below warning level, except the game's debug printf
+   The run stops early, two frames after the game logs an error (I_Error, panic, assert).
+   The game's printf output (mGBA debug registers) is printed to stdout with a frame number. */
 #include <mgba/core/core.h>
 #include <mgba/core/config.h>
+#include <mgba/core/log.h>
+#include <mgba/core/timing.h>
+#include <mgba/internal/arm/arm.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+static int g_frame;
+static int g_quiet;
+static int g_fatal_frames = -1; /* frames left to run after the game logs an error */
+
+static void log_cb(struct mLogger *logger, int category, enum mLogLevel level, const char *fmt, va_list args) {
+    (void)logger;
+    const char *cat = mLogCategoryName(category);
+    int is_debug = cat && strcmp(cat, "GBA Debug") == 0;
+    if (g_quiet && !is_debug && !(level & (mLOG_FATAL | mLOG_ERROR | mLOG_WARN))) return;
+    if (!is_debug && (level & (mLOG_DEBUG | mLOG_STUB | mLOG_GAME_ERROR)) && g_quiet) return;
+    if (is_debug && (level & (mLOG_FATAL | mLOG_ERROR)) && g_fatal_frames < 0) g_fatal_frames = 2;
+    printf("[%6d] %s: ", g_frame, cat ? cat : "?");
+    vprintf(fmt, args);
+    putchar('\n');
+}
+
+static void save_ppm(const char *path, const color_t *buf, unsigned w, unsigned h) {
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); return; }
+    fprintf(f, "P6\n%u %u\n255\n", w, h);
+    for (unsigned i = 0; i < w * h; i++) {
+        uint32_t c = buf[i]; /* mGBA 32-bit colour: 0xXXBBGGRR */
+        unsigned char px[3] = { c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF };
+        fwrite(px, 1, 3, f);
+    }
+    fclose(f);
+}
+
+struct keyev { int frame, mask, dur; };
+
+/* PC sampler: an mTiming event that re-arms itself every PROF_PERIOD cycles. */
+#define PROF_PERIOD 1024
+static FILE *g_prof;
+static struct mCore *g_core;
+static void prof_cb(struct mTiming *timing, void *ctx, uint32_t late) {
+    (void)ctx;
+    struct ARMCore *cpu = g_core->cpu;
+    uint32_t pc = (uint32_t)cpu->gprs[ARM_PC] - (cpu->executionMode == MODE_THUMB ? 4 : 8);
+    fwrite(&pc, 4, 1, g_prof);
+    mTimingSchedule(timing, (struct mTimingEvent *)ctx, PROF_PERIOD - (int32_t)late);
+}
+static struct mTimingEvent prof_event = { .name = "harness profiler", .callback = prof_cb };
 
 int main(int argc, char **argv) {
-    if (argc < 4) { fprintf(stderr, "usage: %s rom frames out.ppm\n", argv[0]); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: %s rom frames out_prefix [-s N]... [-k F:MASK:D]... [-q]\n", argv[0]); return 2; }
+    int shots[256], nshots = 0;
+    struct keyev keys[256]; int nkeys = 0;
+    for (int i = 4; i < argc; i++) {
+        if (!strcmp(argv[i], "-s") && i + 1 < argc && nshots < 256) shots[nshots++] = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-k") && i + 1 < argc && nkeys < 256) {
+            struct keyev *k = &keys[nkeys++];
+            if (sscanf(argv[++i], "%d:%x:%d", &k->frame, &k->mask, &k->dur) != 3) { fprintf(stderr, "bad -k\n"); return 2; }
+        } else if (!strcmp(argv[i], "-p") && i + 1 < argc) {
+            g_prof = fopen(argv[++i], "wb");
+            if (!g_prof) { perror(argv[i]); return 2; }
+        } else if (!strcmp(argv[i], "-q")) g_quiet = 1;
+    }
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    static struct mLogger logger = { .log = log_cb };
+    mLogSetDefaultLogger(&logger);
+
     struct mCore *core = mCoreFind(argv[1]);
     if (!core || !core->init(core)) { fprintf(stderr, "no core\n"); return 1; }
     mCoreInitConfig(core, NULL);
@@ -17,17 +88,30 @@ int main(int argc, char **argv) {
     core->setVideoBuffer(core, buf, w);
     if (!mCoreLoadFile(core, argv[1])) { fprintf(stderr, "load failed\n"); return 1; }
     core->reset(core);
-    int frames = atoi(argv[2]);
-    for (int i = 0; i < frames; i++) core->runFrame(core);
-    FILE *f = fopen(argv[3], "wb");
-    fprintf(f, "P6\n%u %u\n255\n", w, h);
-    for (unsigned i = 0; i < w * h; i++) {
-        uint32_t c = buf[i]; /* mGBA 32-bit colour: 0xXXBBGGRR */
-        unsigned char px[3] = { c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF };
-        fwrite(px, 1, 3, f);
+    g_core = core;
+    if (g_prof) {
+        prof_event.context = &prof_event;
+        mTimingSchedule(core->timing, &prof_event, PROF_PERIOD);
     }
-    fclose(f);
-    printf("ran %d frames, %ux%u written to %s\n", frames, w, h, argv[3]);
+    int frames = atoi(argv[2]);
+    char path[512];
+    for (g_frame = 0; g_frame < frames; g_frame++) {
+        int held = 0;
+        for (int k = 0; k < nkeys; k++)
+            if (g_frame >= keys[k].frame && g_frame < keys[k].frame + keys[k].dur) held |= keys[k].mask;
+        core->setKeys(core, held);
+        core->runFrame(core);
+        if (g_fatal_frames >= 0 && g_fatal_frames-- == 0) { g_frame++; break; }
+        for (int s = 0; s < nshots; s++)
+            if (shots[s] == g_frame) {
+                snprintf(path, sizeof path, "%s_%d.ppm", argv[3], g_frame);
+                save_ppm(path, buf, w, h);
+            }
+    }
+    snprintf(path, sizeof path, "%s_last.ppm", argv[3]);
+    save_ppm(path, buf, w, h);
+    fprintf(stderr, "ran %d frames, %ux%u, last frame in %s\n", frames, w, h, path);
+    if (g_prof) fclose(g_prof);
     core->deinit(core);
     return 0;
 }

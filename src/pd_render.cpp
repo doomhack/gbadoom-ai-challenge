@@ -152,7 +152,8 @@ const int16_t fuzzoffset[FUZZTABLE] =
 #define FastFixedMul FixedMul
 #endif
 
-#define USE_INTERP PICO_ON_DEVICE
+// GBA: no RP2040 hardware interpolator; use the portable C span path.
+#define USE_INTERP (PICO_ON_DEVICE && !GBA_DOOM)
 #if USE_INTERP
 #define span_interp interp1_hw
 #endif
@@ -819,7 +820,10 @@ void pd_init() {
     sem_init(&core1_wake, 0, 1);
     sem_init(&core0_done, 0, 1);
     sem_init(&core1_done, 0, 1);
-#if PICO_ON_DEVICE
+#if GBA_DOOM
+    static vpatchlists_t gba_vpatchlists;
+    vpatchlists = &gba_vpatchlists;
+#elif PICO_ON_DEVICE
     static_assert(sizeof(vpatchlists_t) < 0xc00, "");
 #if !PICO_RP2350
     vpatchlists = (vpatchlists_t *)(USBCTRL_DPRAM_BASE + 0x400);
@@ -2593,6 +2597,9 @@ static void uh_oh_discard_columns(int render_col_limit) {
         }
     }
 }
+#if GBA_DOOM
+extern "C" void gba_present_frame(void);
+#endif
 void pd_end_frame(int wipe_start) {
     DEBUG_PINS_SET(start_end, 2);
 #if !PICO_ON_DEVICE
@@ -2793,6 +2800,10 @@ void pd_end_frame(int wipe_start) {
     }
 #endif
     sem_release(&core0_done);
+#if GBA_DOOM
+    // single core: run core 1's share of the frame (flats) inline
+    pd_core1_loop();
+#endif
     sem_acquire_blocking(&core1_done);
     draw_fuzz_columns();
     DEBUG_PINS_CLR(full_render, 1);
@@ -2959,6 +2970,10 @@ void pd_end_frame(int wipe_start) {
     printf("GS %d vt %d fi %d\n", gamestate, next_video_type, next_frame_index);
 #endif
     sem_release(&render_frame_ready);
+#if GBA_DOOM
+    // single core: display the finished frame now (on the RP2040, core 1 does this asynchronously)
+    gba_present_frame();
+#endif
     DEBUG_PINS_CLR(start_end, 2);
 }
 

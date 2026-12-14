@@ -37,7 +37,7 @@ typedef int fixed_t;
 #if PICO_BUILD
 #include <stdint.h>
 static inline fixed_t FixedMulInline(fixed_t a, fixed_t b) {
-#if PICO_ON_DEVICE
+#if PICO_ON_DEVICE && !GBA_DOOM // Cortex-M0+ asm; the GBA uses the C path (smull)
     uint32_t tmp1, tmp2, tmp3;
     __asm__ volatile (
     ".syntax unified\n"
