@@ -85,7 +85,11 @@ isb_int8_t		showMessages = 1;
 	
 
 // Blocky mode, has default, 0 = high, 1 = normal
+#ifdef GBA_TEST_LOW
+isb_int8_t		detailLevel = 1;   // test builds (make TEST_LOW=1) start in low detail
+#else
 isb_int8_t		detailLevel = 0;
+#endif
 #if DOOM_TINY
 isb_int8_t		screenblocks = 10; // default to preferred size as we don't have setting right now
 #else

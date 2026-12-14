@@ -58,7 +58,7 @@ P_AproxDistance
 // P_PointOnLineSide
 // Returns 0 or 1
 //
-int
+GBA_HOT int
 P_PointOnLineSide
 ( fixed_t	x,
   fixed_t	y,
@@ -102,7 +102,7 @@ P_PointOnLineSide
 // Considers the line to be infinite
 // Returns side 0 or 1, -1 if box crosses the line.
 //
-int
+GBA_HOT int
 P_BoxOnLineSide
 ( fixed_t*	tmbox,
   line_t*	ld )
@@ -611,7 +611,7 @@ const uint8_t bitcount8_table[256] = {
 // to P_BlockLinesIterator, then make one or more calls
 // to it.
 //
-boolean
+GBA_HOT boolean
 P_BlockLinesIterator
 ( int			x,
   int			y,
@@ -684,7 +684,7 @@ P_BlockLinesIterator
 //
 // P_BlockThingsIterator
 //
-boolean
+GBA_HOT boolean
 P_BlockThingsIterator
 ( int			x,
   int			y,

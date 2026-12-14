@@ -371,10 +371,10 @@ floor_ceiling_clip_t*		mceilingclip;
 fixed_t spryscale;
 fixed_t sprtopscreen;
 
-void R_DrawMaskedColumn(maskedcolumn_t column) {
+GBA_HOT void R_DrawMaskedColumn(maskedcolumn_t column) {
     int topscreen;
     int bottomscreen;
-#if !USE_WHD
+#if !USE_WHD || GBA_RENDER
     fixed_t basetexturemid;
     basetexturemid = dc_texturemid;
     for (; column->topdelta != 0xff;) {
@@ -549,17 +549,22 @@ void R_DrawMaskedColumn(maskedcolumn_t column) {
 // R_DrawVisSprite
 //  mfloorclip and mceilingclip should also be set.
 //
-void
+GBA_HOT void
 R_DrawVisSprite
         (vissprite_t *vis,
          int x1,
          int x2) {
     int texturecolumn;
     fixed_t frac;
+#if GBA_RENDER
+    const gba_patch_t *patch = gba_sprite_patch(vis->patch);
+#else
     should_be_const patch_t *patch;
+#endif
 
 
-#if !USE_WHD
+#if GBA_RENDER
+#elif !USE_WHD
     patch = W_CacheLumpNum(vis->patch + firstspritelump, PU_CACHE);
 #else
     patch = NULL;
@@ -590,7 +595,7 @@ R_DrawVisSprite
 #if !PD_COLUMNS
         colfunc = transcolfunc;
 #endif
-#if !DOOM_TINY
+#if !DOOM_TINY || GBA_RENDER
         dc_translation = translationtables - 256 +
                          ((vis->mobjflags & MF_TRANSLATION) >> (MF_TRANSSHIFT - 8));
 #else
@@ -608,16 +613,16 @@ R_DrawVisSprite
     pd_scale = spryscale;
 #endif
 
-#if USE_WHD
+#if USE_WHD && !GBA_RENDER
     framedrawable_t *fd = lookup_patch(vis->patch);
 #endif
     for (dc_x = vis->x1; dc_x <= vis->x2; dc_x++, frac += vis->xiscale) {
         texturecolumn = frac >> FRACBITS;
-#ifdef RANGECHECK
+#if defined(RANGECHECK) && !GBA_RENDER
         if (patch && (texturecolumn < 0 || texturecolumn >= patch_width(patch)))
             I_Error("R_DrawSpriteRange: bad texturecolumn");
 #endif
-#if !USE_WHD
+#if !USE_WHD || GBA_RENDER
         maskedcolumn_t column = R_GetPatchColumn(patch, texturecolumn);
 #else
         maskedcolumn_t column = R_GetPatchColumn(fd, texturecolumn);
@@ -913,11 +918,11 @@ void R_DrawPSprite(pspdef_t *psp) {
         vis->colormap = spritelights[MAXLIGHTSCALE - 1];
     }
 
-#if PICO_DOOM
+#if PICO_DOOM && !GBA_RENDER
     pd_flag |= 2;
 #endif
     R_DrawVisSprite(vis, vis->x1, vis->x2);
-#if PICO_DOOM
+#if PICO_DOOM && !GBA_RENDER
     pd_flag &= ~2;
 #endif
 }
@@ -1161,7 +1166,7 @@ void R_DrawMasked(void) {
 // R_DrawSprite
 //
 void R_DrawSpriteEarly(vissprite_t *spr) {
-#if PICO_DOOM
+#if PICO_DOOM && !GBA_RENDER
     pd_flag |= 1;
 #if !NO_MASKED_FLOOR_CLIP
     mfloorclip = floorclip;

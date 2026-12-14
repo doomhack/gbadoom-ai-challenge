@@ -474,7 +474,9 @@ lumpindex_t wi_background_patch_num;
 // slam background
 static void WI_slamBackground(void)
 {
-#if !USE_WHD
+#if GBA_RENDER
+    V_DrawLumpPatch(0, 0, wi_background_patch_num);
+#elif !USE_WHD
     V_DrawPatch(0, 0, background);
 #endif
 }

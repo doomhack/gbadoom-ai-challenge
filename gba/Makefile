@@ -18,25 +18,33 @@ OBJCOPY := $(PREFIX)objcopy
 ARCH    := -mcpu=arm7tdmi -mtune=arm7tdmi -mthumb -mthumb-interwork
 CFLAGS  := $(ARCH) -O2 -Wall -Wextra -ffreestanding -fno-strict-aliasing -std=gnu11
 LDFLAGS := $(ARCH) -nostartfiles -T gba.ld -Wl,--gc-sections $(SPECS)
-BUILD   := build
+BUILD   ?= build
 SRCS    := $(wildcard src/*.c)
 OBJS    := $(BUILD)/crt0.o $(SRCS:src/%.c=$(BUILD)/%.o)
 
 all: $(BUILD)/aidoom.gba
 
-# ---- Doom game ROM: make doom WHD=path/to/file.whd ----
+# ---- Doom game ROM: make doom WHD=path/to/file.whd GFX=path/to/file.gfx ----
+# (both from: whd_gen file.wad file.whd -no-super-tiny -gba-gfx file.gfx)
 WHD     ?= ../wads/doom1.whd
+GFX     ?= $(WHD:.whd=.gfx)
 include game.mk
 PLAT_C  := $(wildcard platform/*.c)
-PLAT_OBJS := $(PLAT_C:platform/%.c=$(BUILD)/plat/%.o) $(BUILD)/plat/gba_whd.o
+PLAT_ASM := $(filter-out platform/gba_whd.S,$(wildcard platform/*.S))
+PLAT_OBJS := $(PLAT_C:platform/%.c=$(BUILD)/plat/%.o) $(PLAT_ASM:platform/%.S=$(BUILD)/plat/%.o) $(BUILD)/plat/gba_whd.o
 WRAP    := -Wl,--wrap=malloc,--wrap=calloc,--wrap=free,--wrap=realloc
 doom: $(BUILD)/doom.gba
+# the build flags live in these files: rebuild everything when they change
+$(GAME_OBJS) $(PLAT_OBJS): game_defs.mk game.mk
 $(BUILD)/plat/%.o: platform/%.c $(wildcard platform/*.h platform/*.inc)
 	@mkdir -p $(dir $@)
 	$(CC) $(GAME_CFLAGS) -std=gnu11 -c $< -o $@
-$(BUILD)/plat/gba_whd.o: platform/gba_whd.S $(WHD)
+$(BUILD)/plat/%.o: platform/%.S
 	@mkdir -p $(dir $@)
-	$(CC) $(ARCH) -DWHD_FILE='"$(abspath $(WHD))"' -c $< -o $@
+	$(CC) $(ARCH) -c $< -o $@
+$(BUILD)/plat/gba_whd.o: platform/gba_whd.S $(WHD) $(GFX)
+	@mkdir -p $(dir $@)
+	$(CC) $(ARCH) -DWHD_FILE='"$(abspath $(WHD))"' -DGFX_FILE='"$(abspath $(GFX))"' -c $< -o $@
 $(BUILD)/doom.elf: $(BUILD)/crt0.o $(GAME_OBJS) $(PLAT_OBJS) gba.ld
 	$(CXX) $(LDFLAGS) $(WRAP) -Wl,-Map,$(BUILD)/doom.map $(BUILD)/crt0.o $(GAME_OBJS) $(PLAT_OBJS) -o $@
 $(BUILD)/doom.gba: $(BUILD)/doom.elf
@@ -57,3 +65,6 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 .PHONY: all clean doom
+
+# header dependencies written by -MMD
+-include $(GAME_OBJS:.o=.d) $(PLAT_OBJS:.o=.d)

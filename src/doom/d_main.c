@@ -210,6 +210,11 @@ boolean D_Display (void)
     }
 #endif
 
+#if GBA_RENDER
+    if (setsizeneeded)
+        R_ExecuteSetViewSize ();    // detail level changed in the menu
+#endif
+
     // save the current screen if about to wipe
     if (gamestate != wipegamestate)
     {
@@ -228,7 +233,30 @@ boolean D_Display (void)
     if (gamestate == GS_LEVEL && gametic)
 	HU_Erase();
 
-#if !PD_COLUMNS
+#if GBA_RENDER
+    // GBA: the screen buffer persists like vanilla's, but the status bar is simply redrawn every frame
+    switch (gamestate)
+    {
+      case GS_LEVEL:
+        if (!gametic)
+            break;
+        if (automapactive)
+            AM_Drawer ();
+        V_GbaStatusBarBegin();
+        ST_Drawer (false, true);
+        V_GbaStatusBarEnd();
+        break;
+      case GS_INTERMISSION:
+        WI_Drawer ();
+        break;
+      case GS_FINALE:
+        F_Drawer ();
+        break;
+      case GS_DEMOSCREEN:
+        D_PageDrawer ();
+        break;
+    }
+#elif !PD_COLUMNS
     // do buffered drawing
     switch (gamestate)
     {
@@ -462,8 +490,45 @@ boolean D_GrabMouseCallback(void)
 //
 //  D_RunFrame
 //
+#if GBA_RENDER
+void gba_wipe_start(void);
+boolean gba_wipe_melt(int ticks);
+#endif
+
 void D_RunFrame()
 {
+#if GBA_RENDER
+    // vanilla's frame loop with the melt done by the GBA video code (gba_video.c)
+    static int wipestart;
+    static boolean wipe;
+    if (wipe)
+    {
+        int nowtime, tics;
+        do
+        {
+            nowtime = I_GetTime ();
+            tics = nowtime - wipestart;
+#if GBA_TEST_LOCKSTEP
+            if (tics <= 0) I_Sleep(1);   // advances the test clock
+#endif
+        } while (tics <= 0);
+        wipestart = nowtime;
+        wipe = !gba_wipe_melt(tics);
+        return;
+    }
+    I_StartFrame ();
+    TryRunTics (); // will run at least one tic
+    S_UpdateSounds (players[consoleplayer].mo);// move positional sounds
+    if (screenvisible && !nodrawers)
+    {
+        if ((wipe = D_Display ()))
+        {
+            gba_wipe_start();
+            wipestart = I_GetTime () - 1;
+        }
+    }
+    return;
+#endif
 #if !DOOM_TINY
     int nowtime;
     int tics;
@@ -605,7 +670,9 @@ void D_PageTicker (void)
 //
 void D_PageDrawer (void)
 {
-#if !NO_PAGE_DRAWER && !DOOM_TINY
+#if GBA_RENDER
+    V_DrawLumpPatch(0, 0, W_GetNumForName(pagename));
+#elif !NO_PAGE_DRAWER && !DOOM_TINY
     V_DrawPatch (0, 0, W_CacheLumpName(pagename, PU_CACHE));
 #endif
 }
@@ -2116,6 +2183,21 @@ void D_DoomMain (void)
     }
 #endif
 
+#ifdef GBA_TEST_NODRAW
+    nodrawers = true;   // test builds (make TEST_NODRAW=1): game logic only, for profiling it
+#endif
+#ifdef GBA_TEST_MAP
+    // test builds (make TEST_MAP=n, n = episode*10+map or a Doom II map number) start in a level,
+    // like -warp
+    autostart = true;
+    if (gamemode == commercial)
+        startmap = GBA_TEST_MAP;
+    else
+    {
+        startepisode = GBA_TEST_MAP / 10;
+        startmap = GBA_TEST_MAP % 10;
+    }
+#endif
     if (gameaction != ga_loadgame )
     {
 	if (autostart || netgame)

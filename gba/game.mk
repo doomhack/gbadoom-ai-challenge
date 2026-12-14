@@ -10,11 +10,11 @@ GAME_C := tiny_huff.c musx_decoder.c image_decoder.c d_event.c d_iwad.c d_loop.c
 	p_lights.c p_map.c p_maputl.c p_mobj.c p_plats.c p_pspr.c p_saveg.c p_setup.c p_sight.c p_spec.c p_switch.c \
 	p_telept.c p_tick.c p_user.c r_bsp.c r_data_whd.c r_data.c r_draw.c r_main.c r_plane.c r_segs.c r_sky.c \
 	r_things.c s_sound.c sounds.c st_lib.c st_stuff.c wi_stuff.c) adpcm-xq/adpcm-lib.c
-GAME_CXX := pd_render.cpp
+GAME_CXX :=
 
 GAME_INC := -Ishim -Iplatform -I$(SRC) -I$(SRC)/doom -I$(SRC)/adpcm-xq -I$(SRC)/pico -include pico.h
 GAME_OBJS := $(GAME_C:%.c=$(BUILD)/game/%.o) $(GAME_CXX:%.cpp=$(BUILD)/game/%.o)
-GAME_CFLAGS := $(ARCH) -O2 -ffunction-sections -fdata-sections -fno-common $(GAME_INC) $(GAME_DEFS) \
+GAME_CFLAGS := $(ARCH) -O2 -DNDEBUG -MMD -MP -ffunction-sections -fdata-sections -fno-common $(GAME_INC) $(GAME_DEFS) \
 	-Wno-unused-function -Wno-unused-but-set-variable -Wno-unused-variable
 
 $(BUILD)/game/%.o: $(SRC)/%.c
@@ -23,3 +23,20 @@ $(BUILD)/game/%.o: $(SRC)/%.c
 $(BUILD)/game/%.o: $(SRC)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(GAME_CFLAGS) -std=gnu++17 -fno-exceptions -fno-rtti -c $< -o $@
+
+# test builds: make BUILD=build-test TEST_MAP=11 TEST_EXIT=70 (see d_main.c / g_game.c)
+ifdef TEST_MAP
+GAME_CFLAGS += -DGBA_TEST_MAP=$(TEST_MAP)
+endif
+ifdef TEST_EXIT
+GAME_CFLAGS += -DGBA_TEST_EXIT=$(TEST_EXIT)
+endif
+ifdef TEST_NODRAW
+GAME_CFLAGS += -DGBA_TEST_NODRAW=1
+endif
+ifdef TEST_LOW
+GAME_CFLAGS += -DGBA_TEST_LOW=1
+endif
+ifdef TEST_LOCKSTEP
+GAME_CFLAGS += -DGBA_TEST_LOCKSTEP=1
+endif

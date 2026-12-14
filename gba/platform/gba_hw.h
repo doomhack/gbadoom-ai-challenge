@@ -24,5 +24,6 @@
 #define TM_FREQ_256   0x0002
 #define TM_FREQ_1024  0x0003
 #define GBA_IWRAM_CODE __attribute__((section(".iwram"), long_call, noinline, target("arm")))
-#define GBA_IWRAM_DATA __attribute__((section(".iwram")))
+#define GBA_IWRAM_DATA __attribute__((section(".iwram.data")))
+#define GBA_IWRAM_BSS  __attribute__((section(".iwram_bss")))  /* zeroed at boot */
 #endif

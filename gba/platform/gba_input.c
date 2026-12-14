@@ -39,14 +39,36 @@ static void post(evtype_t type, int key) {
     D_PostEvent(&ev);
 }
 
+static inline uint16_t read_buttons(void) {
+    return gba_input_override_enabled ? gba_input_override : (uint16_t)(~REG_KEYINPUT & 0x3FF);
+}
+
+/* Sampled every VBlank (from the interrupt), so a press shorter than a game frame is not lost
+ * when the frame rate is low. */
+static volatile uint16_t vbl_pressed;
+static uint16_t vbl_prev;
+GBA_IWRAM_CODE void gba_input_vblank(void) {
+    uint16_t held = read_buttons();
+    vbl_pressed |= held & ~vbl_prev;
+    vbl_prev = held;
+}
+
 void I_GetEvent(void) {
-    uint16_t held = gba_input_override_enabled ? gba_input_override : (uint16_t)(~REG_KEYINPUT & 0x3FF);
-    uint16_t changed = held ^ prev_held;
+    uint16_t held = read_buttons();
+    REG_IME = 0;
+    uint16_t pressed = vbl_pressed;
+    vbl_pressed = 0;
+    REG_IME = 1;
+    uint16_t down = (held | pressed) & ~prev_held;      // includes taps already released
+    uint16_t up = (prev_held | pressed) & ~held;
     for (int b = 0; b < NUM_BUTTONS; b++) {
-        if (!(changed & (1u << b))) continue;
-        evtype_t type = (held & (1u << b)) ? ev_keydown : ev_keyup;
         for (int k = 0; k < 3; k++) {
-            if (button_keys[b][k]) post(type, button_keys[b][k]);
+            if (button_keys[b][k] && (down & (1u << b))) post(ev_keydown, button_keys[b][k]);
+        }
+    }
+    for (int b = 0; b < NUM_BUTTONS; b++) {
+        for (int k = 0; k < 3; k++) {
+            if (button_keys[b][k] && (up & (1u << b))) post(ev_keyup, button_keys[b][k]);
         }
     }
     prev_held = held;

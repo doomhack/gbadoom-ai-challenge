@@ -20,6 +20,9 @@
 //
 
 
+#ifndef GBA_FLAT_CACHE_MIN_AREA
+#define GBA_FLAT_CACHE_MIN_AREA 2000
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -61,7 +64,7 @@ visplane_t *ceilingplane;
 
 #if !NO_DRAWSEGS
 // ?
-#define MAXOPENINGS    SCREENWIDTH*64
+#define MAXOPENINGS    VIEW_MAXWIDTH*64
 short openings[MAXOPENINGS];
 short *lastopening;
 #endif
@@ -157,7 +160,7 @@ void R_InitPlanes(void) {
 //
 // BASIC PRIMITIVE
 //
-void
+GBA_HOT void
 R_MapPlane
         (int y,
          int x1,
@@ -424,7 +427,7 @@ R_CheckPlane
 //
 // R_MakeSpans
 //
-void
+GBA_HOT void
 R_MakeSpans
         (int x,
          int t1,
@@ -451,12 +454,75 @@ R_MakeSpans
 }
 
 
+#if GBA_RENDER
+// Flats are read at random, so a flat that covers a lot of the screen is read from a copy in
+// IWRAM (1-cycle bus) instead of ROM. Planes are grouped by flat so each flat is copied at most
+// once a frame, and the flat already in the cache from last frame is drawn first.
+static uint32_t gba_flat_cache[64 * 64 / 4] GBA_FAST_BSS;
+static const byte *gba_flat_cached;
+static visplane_t *gba_plane_order[MAXVISPLANES];
+static const byte *gba_plane_src[MAXVISPLANES];
+static uint8_t gba_plane_load[MAXVISPLANES];
+
+static __attribute__((noinline)) int gba_plane_area(const visplane_t *pl) {
+    int area = 0;
+    for (int x = pl->minx; x <= pl->maxx; x++)
+        if (pl->top[x] <= pl->bottom[x])
+            area += pl->bottom[x] - pl->top[x] + 1;
+    return area;
+}
+
+static __attribute__((noinline)) int gba_order_planes(void) {
+    static const byte *src_of[MAXVISPLANES];
+    int n = 0;
+    for (visplane_t *pl = visplanes; pl < lastvisplane; pl++) {
+        if (pl->minx > pl->maxx || pl->picnum == skyflatnum)
+            continue;
+        const byte *src = gba_flat(flat_translation(pl->picnum));
+        // insertion sort: the cached flat's planes first, then by flat
+        uintptr_t key = src == gba_flat_cached ? 0 : (uintptr_t)src;
+        int i = n++;
+        while (i > 0) {
+            const byte *o = src_of[i - 1];
+            if ((o == gba_flat_cached ? 0 : (uintptr_t)o) <= key)
+                break;
+            gba_plane_order[i] = gba_plane_order[i - 1];
+            src_of[i] = o;
+            i--;
+        }
+        gba_plane_order[i] = pl;
+        src_of[i] = src;
+    }
+    for (int i = 0; i < n;) {
+        const byte *src = src_of[i];
+        int j = i, area = 0;
+        while (j < n && src_of[j] == src)
+            j++;
+        int load = 0;
+        if (src != gba_flat_cached) {
+            for (int k = i; k < j && area < GBA_FLAT_CACHE_MIN_AREA; k++)
+                area += gba_plane_area(gba_plane_order[k]);
+            load = area >= GBA_FLAT_CACHE_MIN_AREA;
+            if (load)
+                gba_flat_cached = src;
+        }
+        for (int k = i; k < j; k++) {
+            visplane_t *pl = gba_plane_order[k];
+            gba_plane_load[k] = load && k == i;
+            gba_plane_src[pl - visplanes] = src == gba_flat_cached ? (const byte *)gba_flat_cache : src;
+        }
+        i = j;
+    }
+    return n;
+}
+#endif
+
 #if !NO_VISPLANE_GUTS
 //
 // R_DrawPlanes
 // At the end of each frame.
 //
-void R_DrawPlanes(void) {
+GBA_HOT void R_DrawPlanes(void) {
     visplane_t *pl;
     int light;
     int x;
@@ -480,9 +546,18 @@ void R_DrawPlanes(void) {
 
 #endif
 
+#if GBA_RENDER
+    // Sky first, then the flat planes grouped by flat (see gba_order_planes); planes never
+    // overlap, so the order does not change the picture.
+    int gba_n = gba_order_planes();
+    for (pl = visplanes; pl < lastvisplane; pl++) {
+        if (pl->minx > pl->maxx || pl->picnum != skyflatnum)
+            continue;
+#else
     for (pl = visplanes; pl < lastvisplane; pl++) {
         if (pl->minx > pl->maxx)
             continue;
+#endif
 
 
         // sky flat
@@ -507,7 +582,11 @@ void R_DrawPlanes(void) {
                 if (dc_yl <= dc_yh) {
                     angle = (viewangle + xtoviewangle[x]) >> ANGLETOSKYSHIFT;
                     dc_x = x;
+#if GBA_RENDER
+                    dc_source = R_GetColumn(skytexture_fd, angle);
+#else
                     dc_source = R_GetColumn(skytexture, angle);
+#endif
 #if PD_COLUMNS
                     pd_add_column(PDCOL_SKY);
 #endif
@@ -518,11 +597,25 @@ void R_DrawPlanes(void) {
             }
             continue;
         }
+#if GBA_RENDER
+    }
+    for (int gi = 0; gi < gba_n; gi++) {
+        pl = gba_plane_order[gi];
+        if (gba_plane_load[gi]) {    // DMA the flat into the IWRAM cache
+            *(volatile uint32_t *)0x040000D4 = (uint32_t)gba_flat(flat_translation(pl->picnum));
+            *(volatile uint32_t *)0x040000D8 = (uint32_t)gba_flat_cache;
+            *(volatile uint32_t *)0x040000DC = 0x84000000u | (64 * 64 / 4);
+        }
+#endif
 
 #if !NO_DRAW_VISPLANES
         // regular flat
+#if GBA_RENDER
+            ds_source = gba_plane_src[pl - visplanes];
+#else
                 lumpnum = firstflat + flattranslation[pl->picnum];
             ds_source = W_CacheLumpNum(lumpnum, PU_STATIC);
+#endif
 
             planeheight = abs(pl->height-viewz);
             light = (pl->lightlevel >> LIGHTSEGSHIFT)+extralight;

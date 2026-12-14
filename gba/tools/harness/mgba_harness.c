@@ -5,20 +5,30 @@
                    OR them together) from frame F for D frames (repeatable)
      -p FILE       sample the CPU program counter every 1024 cycles and write the raw samples
                    (uint32 little-endian) to FILE, for tools/harness/profile.py
+     -l FILE       with -p: also write the link register of each sample (profile.py -c FUNC shows callers)
+     -P N          start sampling at frame N
+     -c FILE       log presented frames: "F n" for a Mode 4/5 page flip at frame n, "C n" when the
+                   picture changed (tools/harness/fps.py turns this into FPS and 1% lows)
      -q            hide mGBA log output below warning level, except the game's debug printf
    The run stops early, two frames after the game logs an error (I_Error, panic, assert).
+   Build: gcc -O2 <mgba C_DEFINES from build/CMakeFiles/mgba.dir/flags.make> mgba_harness.c -I<mgba>/include
+   -I<mgba>/build/include -I<mgba>/src -L<mgba>/build -lmgba (the defines must match libmgba).
    The game's printf output (mGBA debug registers) is printed to stdout with a frame number. */
 #include <mgba/core/core.h>
 #include <mgba/core/config.h>
 #include <mgba/core/log.h>
 #include <mgba/core/timing.h>
 #include <mgba/internal/arm/arm.h>
+#include <mgba/internal/gba/gba.h>
+#include <mgba/internal/gba/io.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static int g_frame;
+static FILE *g_prof_lr;   // -l file: the link register at each profile sample (callers of leaf functions)
+static FILE *g_changes;   // -c file: page flips and picture changes
 static int g_quiet;
 static int g_fatal_frames = -1; /* frames left to run after the game logs an error */
 
@@ -51,12 +61,16 @@ struct keyev { int frame, mask, dur; };
 /* PC sampler: an mTiming event that re-arms itself every PROF_PERIOD cycles. */
 #define PROF_PERIOD 1024
 static FILE *g_prof;
+static int g_prof_start; /* first frame to sample (-P) */
 static struct mCore *g_core;
 static void prof_cb(struct mTiming *timing, void *ctx, uint32_t late) {
     (void)ctx;
     struct ARMCore *cpu = g_core->cpu;
     uint32_t pc = (uint32_t)cpu->gprs[ARM_PC] - (cpu->executionMode == MODE_THUMB ? 4 : 8);
-    fwrite(&pc, 4, 1, g_prof);
+    if (g_frame >= g_prof_start) {
+        fwrite(&pc, 4, 1, g_prof);
+        if (g_prof_lr) { uint32_t lr = (uint32_t)cpu->gprs[ARM_LR]; fwrite(&lr, 4, 1, g_prof_lr); }
+    }
     mTimingSchedule(timing, (struct mTimingEvent *)ctx, PROF_PERIOD - (int32_t)late);
 }
 static struct mTimingEvent prof_event = { .name = "harness profiler", .callback = prof_cb };
@@ -73,6 +87,14 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "-p") && i + 1 < argc) {
             g_prof = fopen(argv[++i], "wb");
             if (!g_prof) { perror(argv[i]); return 2; }
+        } else if (!strcmp(argv[i], "-l") && i + 1 < argc) {
+            g_prof_lr = fopen(argv[++i], "wb");
+            if (!g_prof_lr) { perror(argv[i]); return 2; }
+        } else if (!strcmp(argv[i], "-P") && i + 1 < argc) {
+            g_prof_start = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "-c") && i + 1 < argc) {
+            g_changes = fopen(argv[++i], "w");
+            if (!g_changes) { perror(argv[i]); return 2; }
         } else if (!strcmp(argv[i], "-q")) g_quiet = 1;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -102,6 +124,23 @@ int main(int argc, char **argv) {
         core->setKeys(core, held);
         core->runFrame(core);
         if (g_fatal_frames >= 0 && g_fatal_frames-- == 0) { g_frame++; break; }
+        if (g_changes) {
+            /* like Zak's mgba-profiler: a Mode 4/5 page flip counts as a presented frame; for games
+               that don't page flip, a change of the picture does. "F n" / "C n" lines. */
+            static color_t *prev;
+            static uint16_t last_dispcnt;
+            uint16_t dispcnt = ((struct GBA *)core->board)->memory.io[REG_DISPCNT >> 1];
+            int mode = dispcnt & 7, lmode = last_dispcnt & 7;
+            if (g_frame > 0 && (mode == 4 || mode == 5) && (lmode == 4 || lmode == 5) &&
+                ((dispcnt ^ last_dispcnt) & 0x10))
+                fprintf(g_changes, "F %d\n", g_frame);
+            last_dispcnt = dispcnt;
+            if (!prev) prev = calloc((size_t)w * h, sizeof(color_t));
+            if (memcmp(prev, buf, (size_t)w * h * sizeof(color_t))) {
+                fprintf(g_changes, "C %d\n", g_frame);
+                memcpy(prev, buf, (size_t)w * h * sizeof(color_t));
+            }
+        }
         for (int s = 0; s < nshots; s++)
             if (shots[s] == g_frame) {
                 snprintf(path, sizeof path, "%s_%d.ppm", argv[3], g_frame);
@@ -112,6 +151,7 @@ int main(int argc, char **argv) {
     save_ppm(path, buf, w, h);
     fprintf(stderr, "ran %d frames, %ux%u, last frame in %s\n", frames, w, h, path);
     if (g_prof) fclose(g_prof);
+    if (g_changes) fclose(g_changes);
     core->deinit(core);
     return 0;
 }

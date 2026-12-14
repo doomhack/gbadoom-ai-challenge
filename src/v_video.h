@@ -87,6 +87,16 @@ void V_DrawPatchList(const vpatchlist_t *patchlist);
 extern uint8_t vpatch_clip_top, vpatch_clip_bottom;
 #endif
 void V_DrawPatch(int x, int y, vpatch_handle_large_t patch);
+#if GBA_RENDER
+// GBA: draw a raw patch by WAD lump number (320x200 coordinates, scaled to the 240x160 screen)
+void V_DrawLumpPatch(int x, int y, int lumpnum);
+void V_DrawLumpPatchFlags(int x, int y, int lumpnum, int repeat, int flipped);
+void V_DrawTiledFlat(const byte *flat);  // full screen, 64x64 flat tiled at 320x200 scale
+void V_GbaStatusBarBegin(void);  // bracket ST_Drawer: unchanged status bars are copied from a cache
+void V_GbaStatusBarEnd(void);
+void V_GbaBarDamaged(void);       // something other than the status bar drew over its rows this frame
+int V_GbaBarPresentRows(void);    // rows the next present must copy (the bar is skipped when both pages hold it)
+#endif
 void V_DrawPatchN(int x, int y, vpatch_handle_large_t patch, int repeat);
 void V_DrawPatchFlipped(int x, int y, vpatch_handle_large_t patch);
 #if !DOOM_ONLY

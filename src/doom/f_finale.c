@@ -253,7 +253,10 @@ void F_TextWrite (void)
     int		cx;
     int		cy;
 
-#if !DOOM_TINY
+#if GBA_RENDER
+    // erase the entire screen to the tiled flat, scaled like the other 2D graphics
+    V_DrawTiledFlat(gba_flat(W_GetNumForName(finaleflat) - firstflat));
+#elif !DOOM_TINY
     // erase the entire screen to a tiled background
     src = W_CacheLumpName ( finaleflat , PU_CACHE);
     dest = I_VideoBuffer;
@@ -305,7 +308,7 @@ void F_TextWrite (void)
 	w = vpatch_width(resolve_vpatch_handle(vpatch_n(hu_font,c)));
 	if (cx+w > SCREENWIDTH)
 	    break;
-#if DOOM_TINY
+#if DOOM_TINY && !GBA_RENDER
     // since we don't clear the screen, only draw the last few character (otherwise we have too many patches)
     // note we should only need to draw one, but we seem to skip some and I can't be bothered to figure out why
     if (count < 3) V_DrawPatch(cx, cy, vpatch_n(hu_font,c));
@@ -582,7 +585,14 @@ int F_CastSprite(void) {
 
 void F_CastDrawer (void)
 {
-#if !DOOM_TINY
+#if GBA_RENDER
+    int lump = F_CastSprite();
+    boolean flip = lump < 0;
+    if (flip) lump = -1 - lump;
+    V_DrawLumpPatch(0, 0, W_GetNumForName(DEH_String("BOSSBACK")));
+    F_CastPrint (DEH_String(castorder[castnum].name));
+    V_DrawLumpPatchFlags(SCREENWIDTH/2, 170, lump + firstspritelump, 0, flip);
+#elif !DOOM_TINY
     int lump = F_CastSprite();
     boolean flip = lump < 0;
     if (flip) lump = -1 - lump;
@@ -749,7 +759,19 @@ const char *F_ArtScreenLumpName(void) {
 
 static void F_ArtScreenDrawer(void)
 {
-#if !DOOM_TINY
+#if GBA_RENDER
+    const char *lumpname = F_ArtScreenLumpName();
+    if (!lumpname)
+    {
+        // bunny scroll: the two halves of the picture drawn side by side, clipped to the screen
+        int scrolled = F_BunnyScrollPos();
+        V_DrawLumpPatch(-scrolled, 0, W_GetNumForName(DEH_String("PFUB2")));
+        V_DrawLumpPatch(SCREENWIDTH - scrolled, 0, W_GetNumForName(DEH_String("PFUB1")));
+        F_BunnyDrawPatches();
+    }
+    else
+        V_DrawLumpPatch(0, 0, W_GetNumForName(lumpname));
+#elif !DOOM_TINY
     const char *lumpname = F_ArtScreenLumpName();
 
     if (!lumpname)
@@ -772,7 +794,7 @@ void F_Drawer (void)
     switch (finalestage)
     {
         case F_STAGE_CAST:
-#if !DOOM_TINY && !NO_USE_FINALE_CAST
+#if (!DOOM_TINY || GBA_RENDER) && !NO_USE_FINALE_CAST
             F_CastDrawer();
             break;
 #endif

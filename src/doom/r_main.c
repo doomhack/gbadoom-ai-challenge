@@ -451,7 +451,7 @@ R_AddPointToBox
 //  check point against partition plane.
 // Returns side 0 (front) or 1 (back).
 //
-int
+GBA_HOT int
 R_PointOnSide
         (fixed_t x,
          fixed_t y,
@@ -737,7 +737,7 @@ void R_InitPointToAngle(void) {
 //  at the given angle.
 // rw_distance must be calculated first.
 //
-fixed_t R_ScaleFromGlobalAngle(angle_t visangle) {
+GBA_HOT fixed_t R_ScaleFromGlobalAngle(angle_t visangle) {
     fixed_t scale;
     angle_t anglea;
     angle_t angleb;
@@ -953,6 +953,9 @@ boolean setsizeneeded;
 #if !DOOM_TINY
 int setblocks;
 int setdetail;
+#elif GBA_RENDER
+#define setblocks 10
+int setdetail;
 #else
 #define setblocks 10
 #define setdetail 0
@@ -967,6 +970,8 @@ R_SetViewSize
 #if !DOOM_TINY
     setblocks = blocks;
     setdetail = detail;
+#elif GBA_RENDER
+    setdetail = detail;     // the GBA view is always full size, but has vanilla's detail setting
 #endif
 }
 
@@ -984,6 +989,13 @@ void R_ExecuteSetViewSize(void) {
 
     setsizeneeded = false;
 
+#if GBA_RENDER
+    // GBA: the view is always the full 240-pixel width above the (scaled) status bar.
+    // Lighting below still uses SCREENWIDTH (320), like vanilla does for a window this size.
+    (void)setblocks;
+    scaledviewwidth = GBA_VIEWWIDTH;
+    viewheight = GBA_VIEWHEIGHT;
+#else
     if (setblocks == 11) {
         scaledviewwidth = SCREENWIDTH;
         viewheight = SCREENHEIGHT;
@@ -991,6 +1003,7 @@ void R_ExecuteSetViewSize(void) {
         scaledviewwidth = setblocks * 32;
         viewheight = (setblocks * 168 / 10) & ~7;
     }
+#endif
 
     detailshift = setdetail;
     viewwidth = scaledviewwidth >> detailshift;
@@ -1001,7 +1014,23 @@ void R_ExecuteSetViewSize(void) {
     centeryfrac = centery << FRACBITS;
     projection = centerxfrac;
 
-#if !NO_RDRAW
+#if GBA_RENDER
+    {
+        extern void gba_DrawColumn(void), gba_DrawTranslatedColumn(void), gba_DrawSpan(void);
+        extern void gba_DrawColumnLow(void), gba_DrawSpanLow(void);
+        if (!detailshift) {
+            colfunc = basecolfunc = gba_DrawColumn;
+            fuzzcolfunc = R_DrawFuzzColumn;
+            transcolfunc = gba_DrawTranslatedColumn;
+            spanfunc = gba_DrawSpan;
+        } else {
+            colfunc = basecolfunc = gba_DrawColumnLow;
+            fuzzcolfunc = R_DrawFuzzColumnLow;
+            transcolfunc = R_DrawTranslatedColumnLow;
+            spanfunc = gba_DrawSpanLow;
+        }
+    }
+#elif !NO_RDRAW
     if (!detailshift) {
         colfunc = basecolfunc = R_DrawColumn;
         fuzzcolfunc = R_DrawFuzzColumn;
@@ -1100,7 +1129,7 @@ void R_Init(void) {
 //
 // R_PointInSubsector
 //
-subsector_t *
+GBA_HOT subsector_t *
 R_PointInSubsector
         (fixed_t x,
          fixed_t y) {
@@ -1314,7 +1343,7 @@ int line_special(should_be_const line_t *line) {
     return rc;
 }
 
-boolean line_validcount_update_check_impl(should_be_const line_t *ld) {
+GBA_HOT boolean line_validcount_update_check_impl(should_be_const line_t *ld) {
 #if !WHD_SUPER_TINY
     uint index = ld - lines;
     assert(index < numlines);

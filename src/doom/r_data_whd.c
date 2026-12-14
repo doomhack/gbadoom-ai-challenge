@@ -69,6 +69,60 @@ flatname_t	whd_flattranslation[NUM_SPECIAL_FLATS];
 const uint8_t *whd_specialtoflat;
 texturename_t 	whd_texturetranslation[NUM_SPECIAL_TEXTURES];
 
+#if GBA_RENDER
+// GBA: graphics come from the plain "GBAG" blob made by whd_gen -gba-gfx (see src/whd_gen/gba_gfx.cpp)
+const uint8_t *gba_gfx;
+static const uint32_t *gba_tex_table, *gba_flat_table, *gba_sprite_table;
+static int gba_numtextures, gba_numflats, gba_numsprites, gba_numlumps;
+static const uint8_t *gba_lump_table; // numlumps x { char name[8]; uint32_t offset; }
+framedrawable_t *skytexture_fd;
+uint8_t dc_translation_index;
+
+void R_InitGbaGfx(const uint8_t *blob) {
+    const uint32_t *h = (const uint32_t *)blob;
+    if (h[0] != ('G' | ('B' << 8) | ('A' << 16) | ('G' << 24)) || h[1] != 1)
+        I_Error("GBA graphics blob missing or wrong version");
+    gba_gfx = blob;
+    gba_numtextures = (int)h[2];
+    gba_tex_table = (const uint32_t *)(blob + h[3]);
+    gba_numflats = (int)h[4];
+    gba_flat_table = (const uint32_t *)(blob + h[5]);
+    gba_numsprites = (int)h[6];
+    gba_sprite_table = (const uint32_t *)(blob + h[7]);
+    gba_numlumps = (int)h[10];
+    gba_lump_table = blob + h[11];
+}
+
+const gba_patch_t *gba_lump_patch(int lumpnum) {
+    if (lumpnum < 0 || lumpnum >= gba_numlumps) return NULL;
+    const uint8_t *e = gba_lump_table + lumpnum * 12;
+    uint32_t off = e[8] | (e[9] << 8) | (e[10] << 16) | ((uint32_t)e[11] << 24);
+    return off ? (const gba_patch_t *)(gba_gfx + off) : NULL;
+}
+
+const char *gba_lump_name(int lumpnum) {
+    return lumpnum >= 0 && lumpnum < gba_numlumps ? (const char *)gba_lump_table + lumpnum * 12 : "";
+}
+
+framedrawable_t *lookup_texture(int texture_id) {
+    if (texture_id <= 0 || texture_id >= gba_numtextures || !gba_tex_table[texture_id]) return NULL;
+    return (framedrawable_t *)(gba_gfx + gba_tex_table[texture_id]);
+}
+
+const gba_patch_t *gba_sprite_patch(int sprite_lump) {
+    assert(sprite_lump >= 0 && sprite_lump < gba_numsprites);
+    return (const gba_patch_t *)(gba_gfx + gba_sprite_table[sprite_lump]);
+}
+
+const byte *gba_flat(int flatnum) {
+    assert(flatnum >= 0 && flatnum < gba_numflats);
+    return gba_gfx + gba_flat_table[flatnum];
+}
+
+void reset_framedrawables(void) {
+    skytexture_fd = lookup_texture(skytexture);
+}
+#else
 // framedrawable stuff
 framedrawable_t framedrawables[MAX_FRAME_DRAWABLES];
 uint8_t num_framedrawables;
@@ -76,6 +130,7 @@ static_assert(MAX_FRAME_DRAWABLES < (1u << (8 * sizeof(num_framedrawables))), ""
 framedrawable_t *skytexture_fd;
 uint8_t dc_translation_index;
 byte translated_fds[3];
+#endif
 
 // needed for pre rendering
 const int32_t *whd_sprite_meta;
@@ -131,6 +186,7 @@ void R_GenerateLookup (int texnum)
 {
 }
 
+#if !GBA_RENDER
 void reset_framedrawables(void) {
 //    printf("FD %d\n", num_framedrawables);
     num_framedrawables = 0;
@@ -183,6 +239,7 @@ framedrawable_t *lookup_masked_texture(int texturenum) {
         return lookup_texture(texturenum);
     }
 }
+#endif
 //
 // R_InitTextures
 // Initializes the texture list
@@ -255,6 +312,10 @@ void R_InitColormaps (void)
     //  256 byte align tables.
     lump = W_GetNumForName(DEH_String("COLORMAP"));
     colormaps = W_CacheLumpNum(lump, PU_STATIC);
+#if GBA_RENDER
+    extern const lighttable_t *gba_colormaps_to_iwram(const lighttable_t *src, int size);
+    colormaps = gba_colormaps_to_iwram(colormaps, W_LumpLength(lump));
+#endif
 #if PRINT_COLORMAPS
     int size = W_LumpLength(lump);
     assert(!(size & 0xff));
@@ -281,7 +342,10 @@ void R_InitColormaps (void)
 //
 void R_InitData (void)
 {
-#
+#if GBA_RENDER
+    extern const uint8_t gba_gfx_data[];
+    R_InitGbaGfx(gba_gfx_data);
+#endif
     R_InitTextures ();
     printf (".");
     R_InitFlats ();

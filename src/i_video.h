@@ -29,6 +29,27 @@
 #define SCREENHEIGHT 200
 #if DOOM_TINY
 #define MAIN_VIEWHEIGHT (SCREENHEIGHT - 32 /* ST_HEIGHT */)
+#if GBA_RENDER
+// GBA: the game keeps its 320x200 coordinates for 2D graphics, which are scaled to the 240x160 screen as
+// they are drawn. The 3D view is rendered natively: full width, above the status bar (168 * 0.8 rows).
+#define GBA_SCREEN_W 240
+#define GBA_SCREEN_H 160
+#define GBA_VIEWWIDTH GBA_SCREEN_W
+#define GBA_VIEWHEIGHT 134
+extern uint8_t gba_screen[GBA_SCREEN_W * GBA_SCREEN_H];   // 8-bit frame, copied to VRAM each frame
+// ARM column drawer (gba_draw_asm.S): count > 0 pixels down from dest; step and frac are the
+// vanilla dc_iscale and dc_texturemid-based frac shifted left by 9
+void gba_DrawColumnRaw(uint8_t *dest, int count, uint32_t step, uint32_t frac,
+                       const uint8_t *src, const uint8_t *colormap);
+// the same for low detail: each pixel two wide (dest halfword aligned)
+void gba_DrawColumnLowRaw(uint8_t *dest, int count, uint32_t step, uint32_t frac,
+                          const uint8_t *src, const uint8_t *colormap);
+#define DRAW_STRIDE GBA_SCREEN_W
+#define VIEW_MAXWIDTH GBA_VIEWWIDTH   // size of arrays indexed by view column
+#else
+#define DRAW_STRIDE SCREENWIDTH
+#define VIEW_MAXWIDTH SCREENWIDTH
+#endif
 #endif
 
 // Screen height used when aspect_ratio_correct=true.

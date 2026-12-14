@@ -40,8 +40,16 @@ void sleep_ms(uint32_t ms) {
     while (time_us_64() < end) {}
 }
 
+#if GBA_TEST_LOCKSTEP
+/* Test builds (TEST_LOCKSTEP=1): game time advances one tic per presented frame (and per sleep, so
+   wipes still run), so two builds render the same game states and their FRAMESUM lines compare. */
+int gba_lockstep_tic;
+int I_GetTime(void) { return gba_lockstep_tic; }
+void I_Sleep(int ms) { (void)ms; gba_lockstep_tic++; }
+#else
 int I_GetTime(void) { return (int)((time_us_64() * TICRATE) / 1000000u); }
-int I_GetTimeMS(void) { return (int)(time_us_64() / 1000u); }
 void I_Sleep(int ms) { if (ms > 0) sleep_ms((uint32_t)ms); }
+#endif
+int I_GetTimeMS(void) { return (int)(time_us_64() / 1000u); }
 void I_WaitVBL(int count) { I_Sleep((count * 1000) / 70); }
 void I_InitTimer(void) { gba_timer_init(); }

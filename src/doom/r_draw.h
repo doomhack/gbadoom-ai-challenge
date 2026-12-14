@@ -81,10 +81,11 @@ extern fixed_t		ds_ystep;
 // start of a 64*64 tile image
 extern byte*		ds_source;		
 
-#if !DOOM_TINY
+#if !DOOM_TINY || GBA_RENDER
 extern const byte*		translationtables;
 extern const byte*		dc_translation;
-#else
+#endif
+#if DOOM_TINY
 extern byte dc_translation_index;
 #endif
 

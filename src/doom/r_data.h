@@ -38,6 +38,38 @@ maskedcolumn_t R_GetMaskedColumn
 maskedcolumn_t R_GetPatchColumn(const patch_t *patch, int col);
 #define lookup_texture(t) (t)
 #define lookup_masked_texture(t) (t)
+#elif GBA_RENDER
+// GBA: textures are drawn straight from the uncompressed graphics blob in ROM (whd_gen -gba-gfx),
+// so a "framedrawable" is just the texture's blob record.
+typedef struct {
+    uint16_t width, height, widthmask, flags;
+    uint32_t colofs[];      // blob offset of each column's pixels (vanilla R_GetColumn result)
+} framedrawable_t;
+typedef const byte *texturecolumn_t;
+typedef const column_t *maskedcolumn_t;
+extern const uint8_t *gba_gfx;
+framedrawable_t *lookup_texture(int texture_id);     // NULL for texture 0
+#define lookup_masked_texture(t) lookup_texture(t)
+void R_InitGbaGfx(const uint8_t *blob);
+void reset_framedrawables(void);                     // once per frame: resolves the sky texture
+// a raw vanilla patch_t (the WHD's patch_t is its own compressed format)
+typedef struct {
+    int16_t width, height, leftoffset, topoffset;
+    int32_t columnofs[];
+} gba_patch_t;
+const gba_patch_t *gba_sprite_patch(int sprite_lump);
+const gba_patch_t *gba_lump_patch(int lumpnum);       // 2D graphics by WAD lump number, NULL if not a patch
+const char *gba_lump_name(int lumpnum);               // 8 chars, not NUL-terminated when 8 long
+const byte *gba_flat(int flatnum);                   // 64x64 raw
+static inline texturecolumn_t R_GetColumn(framedrawable_t *fd, int col) {
+    return gba_gfx + fd->colofs[col & fd->widthmask];
+}
+static inline maskedcolumn_t R_GetMaskedColumn(framedrawable_t *fd, int col) {
+    return (const column_t *)(R_GetColumn(fd, col) - 3);
+}
+static inline maskedcolumn_t R_GetPatchColumn(const gba_patch_t *patch, int col) {
+    return (const column_t *)((const byte *)patch + patch->columnofs[col]);
+}
 #else
 
 // drawable is local

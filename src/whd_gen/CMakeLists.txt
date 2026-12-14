@@ -6,6 +6,7 @@ if (NOT PICO_ON_DEVICE)
 
     add_executable(whd_gen
             whd_gen.cpp
+            gba_gfx.cpp
             mus2seq.cpp
             huff.cpp
             lodepng.cpp

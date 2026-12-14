@@ -494,6 +494,18 @@ extern uint32_t *line_sector_check_bitmap; // shared by both line and sector che
 #endif
 extern uint32_t *line_mapped_bitmap;
 extern uint32_t *line_special_cleared_bitmap;
+#if GBA_DOOM && !WHD_SUPER_TINY
+// inline on the GBA: the sight and blockmap loops call this for every line they look at
+static inline boolean line_validcount_update_check_gba(should_be_const line_t *ld) {
+    uint index = ld - lines;
+    uint32_t bit = 1u << (index & 31), *w = &line_sector_check_bitmap[index >> 5];
+    if (*w & bit) return true;
+    *w |= bit;
+    return false;
+}
+#undef line_validcount_update_check
+#define line_validcount_update_check(ld, vc) line_validcount_update_check_gba(ld)
+#endif
 #else
 #define line_sidenum(l, s) ((l)->sidenum[s])
 #define line_onesided(l) (line_sidenum(l,1)==-1)

@@ -100,7 +100,7 @@ cliprange_t solidsegs[MAXSEGS];
 //  e.g. single sided LineDefs (middle texture)
 //  that entirely block the view.
 // 
-void
+GBA_HOT void
 R_ClipSolidWallSegment
         (int first,
          int last) {
@@ -184,7 +184,7 @@ R_ClipSolidWallSegment
 // Does handle windows,
 //  e.g. LineDefs with upper and lower texture.
 //
-void
+GBA_HOT void
 R_ClipPassWallSegment
         (int first,
          int last) {
@@ -241,7 +241,7 @@ void R_ClearClipSegs(void) {
 // Clips the given segment
 // and adds any visible pieces to the line list.
 //
-void R_AddLine(seg_t *line) {
+GBA_HOT void R_AddLine(seg_t *line) {
     int x1;
     int x2;
     angle_t angle1;
@@ -358,7 +358,7 @@ isb_int8_t checkcoord[12][4] =
                 {2, 1, 3, 0}
         };
 
-boolean R_CheckBBox(const node_coord_t *bspcoord) {
+GBA_HOT boolean R_CheckBBox(const node_coord_t *bspcoord) {
     int boxx;
     int boxy;
     int boxpos;
@@ -469,7 +469,7 @@ boolean R_CheckBBox(const node_coord_t *bspcoord) {
 // Add sprites of things in sector.
 // Draw one or more line segments.
 //
-void R_Subsector(int num) {
+GBA_HOT void R_Subsector(int num) {
     seg_t *line;
     seg_t *line_limit;
     subsector_t *sub;
@@ -528,6 +528,7 @@ void R_Subsector(int num) {
 // Renders all subsectors below a given node,
 //  traversing subtree recursively.
 // Just call with BSP root.
+GBA_HOT
 #if !WHD_SUPER_TINY
 void R_RenderBSPNode(int bspnum)
 #else
