@@ -45,7 +45,7 @@ int		sightcounts[2];
 // P_DivlineSide
 // Returns side 0 (front), 1 (back), or 2 (on).
 //
-int
+GBA_HOT int
 P_DivlineSide
 ( fixed_t	x,
   fixed_t	y,
@@ -126,7 +126,7 @@ P_InterceptVector2
 // Returns true
 //  if strace crosses the given subsector successfully.
 //
-boolean P_CrossSubsector (int num)
+GBA_HOT boolean P_CrossSubsector (int num)
 {
     seg_t*		seg;
     seg_t*		seg_end;
@@ -254,7 +254,7 @@ boolean P_CrossSubsector (int num)
 // Returns true
 //  if strace crosses the given node successfully.
 //
-boolean P_CrossBSPNode (int bspnum)
+GBA_HOT boolean P_CrossBSPNode (int bspnum)
 {
     node_t*	bsp;
     int		side;

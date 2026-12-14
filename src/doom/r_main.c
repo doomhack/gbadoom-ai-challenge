@@ -451,7 +451,7 @@ R_AddPointToBox
 //  check point against partition plane.
 // Returns side 0 (front) or 1 (back).
 //
-int
+GBA_HOT int
 R_PointOnSide
         (fixed_t x,
          fixed_t y,
@@ -737,7 +737,7 @@ void R_InitPointToAngle(void) {
 //  at the given angle.
 // rw_distance must be calculated first.
 //
-fixed_t R_ScaleFromGlobalAngle(angle_t visangle) {
+GBA_HOT fixed_t R_ScaleFromGlobalAngle(angle_t visangle) {
     fixed_t scale;
     angle_t anglea;
     angle_t angleb;
@@ -1330,7 +1330,7 @@ int line_special(should_be_const line_t *line) {
     return rc;
 }
 
-boolean line_validcount_update_check_impl(should_be_const line_t *ld) {
+GBA_HOT boolean line_validcount_update_check_impl(should_be_const line_t *ld) {
 #if !WHD_SUPER_TINY
     uint index = ld - lines;
     assert(index < numlines);

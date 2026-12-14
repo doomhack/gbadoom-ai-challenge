@@ -157,7 +157,7 @@ void R_InitPlanes(void) {
 //
 // BASIC PRIMITIVE
 //
-void
+GBA_HOT void
 R_MapPlane
         (int y,
          int x1,
@@ -424,7 +424,7 @@ R_CheckPlane
 //
 // R_MakeSpans
 //
-void
+GBA_HOT void
 R_MakeSpans
         (int x,
          int t1,
@@ -456,7 +456,7 @@ R_MakeSpans
 // R_DrawPlanes
 // At the end of each frame.
 //
-void R_DrawPlanes(void) {
+GBA_HOT void R_DrawPlanes(void) {
     visplane_t *pl;
     int light;
     int x;

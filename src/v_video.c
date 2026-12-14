@@ -821,7 +821,64 @@ static void gba_init_rows(void) {
 static uint8_t gba_bar_cache[GBA_SCREEN_W * GBA_BAR_ROWS];
 static int gba_bar_lump = -1, gba_bar_y;
 
+// The status bar is redrawn by the game every frame, but rarely changes: its draw calls are recorded,
+// and when they are the same as last frame the finished bar is copied from a cache instead.
+#define GBA_ST_MAXCALLS 96
+#define GBA_ST_ROW0 ((168 * 4) / 5)
+typedef struct { int16_t x, y, lump; uint8_t repeat, flipped; } gba_draw_call_t;
+static gba_draw_call_t gba_st_calls[2][GBA_ST_MAXCALLS];
+static int gba_st_ncalls[2], gba_st_cur, gba_st_recording, gba_st_overflow, gba_st_cache_valid;
+static uint8_t gba_st_cache[GBA_SCREEN_W * (GBA_SCREEN_H - GBA_ST_ROW0)];
+
+void V_GbaStatusBarBegin(void) {
+    gba_st_recording = 1;
+    gba_st_overflow = 0;
+    gba_st_ncalls[gba_st_cur] = 0;
+}
+
+void V_GbaStatusBarEnd(void) {
+    gba_st_recording = 0;
+    int n = gba_st_ncalls[gba_st_cur], prev = gba_st_cur ^ 1;
+    uint8_t *bar = gba_screen + GBA_ST_ROW0 * GBA_SCREEN_W;
+    if (gba_st_overflow) {
+        gba_st_cache_valid = 0;     // already drawn directly
+    } else if (gba_st_cache_valid && n == gba_st_ncalls[prev] &&
+               !memcmp(gba_st_calls[gba_st_cur], gba_st_calls[prev], n * sizeof(gba_draw_call_t))) {
+        memcpy(bar, gba_st_cache, sizeof(gba_st_cache));
+    } else {
+        for (int i = 0; i < n; i++) {
+            gba_draw_call_t *c = &gba_st_calls[gba_st_cur][i];
+            V_DrawLumpPatchFlags(c->x, c->y, c->lump, c->repeat, c->flipped);
+        }
+        memcpy(gba_st_cache, bar, sizeof(gba_st_cache));
+        gba_st_cache_valid = 1;
+    }
+    gba_st_cur ^= 1;
+}
+
 void V_DrawLumpPatchFlags(int x, int y, int lumpnum, int repeat, int flipped) {
+    if (gba_st_recording) {
+        int n = gba_st_ncalls[gba_st_cur];
+        if (n < GBA_ST_MAXCALLS && !gba_st_overflow) {
+            gba_draw_call_t c = { (int16_t)x, (int16_t)y, (int16_t)lumpnum, (uint8_t)repeat, (uint8_t)flipped };
+            gba_st_calls[gba_st_cur][n] = c;
+            gba_st_ncalls[gba_st_cur] = n + 1;
+            return;
+        }
+        if (!gba_st_overflow) {     // too many calls: draw what was recorded, then the rest directly
+            gba_st_overflow = 1;
+            gba_st_recording = 0;
+            for (int i = 0; i < n; i++) {
+                gba_draw_call_t *c = &gba_st_calls[gba_st_cur][i];
+                V_DrawLumpPatchFlags(c->x, c->y, c->lump, c->repeat, c->flipped);
+            }
+            gba_st_recording = 1;
+        }
+        gba_st_recording = 0;
+        V_DrawLumpPatchFlags(x, y, lumpnum, repeat, flipped);
+        gba_st_recording = 1;
+        return;
+    }
     const gba_patch_t *patch = gba_lump_patch(lumpnum);
     if (!patch) return;
     if (!gba_row_ofs[SCREENHEIGHT - 1]) gba_init_rows();

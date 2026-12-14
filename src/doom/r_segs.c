@@ -259,7 +259,7 @@ int no_draw_bottom;
 #endif
 
 #define EPSILON 1
-void R_RenderSegLoop(void) {
+GBA_HOT void R_RenderSegLoop(void) {
     angle_t angle;
     unsigned index;
     int yl;
@@ -531,7 +531,7 @@ void R_RenderSegLoop(void) {
 // A wall segment will be drawn
 //  between start and stop pixels (inclusive).
 //
-void
+GBA_HOT void
 R_StoreWallRange
         (int start,
          int stop) {

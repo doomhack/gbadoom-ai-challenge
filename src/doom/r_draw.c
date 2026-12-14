@@ -328,7 +328,7 @@ int fuzzpos = 0;
 //  could create the SHADOW effect,
 //  i.e. spectres and invisible players.
 //
-void R_DrawFuzzColumn(void) {
+GBA_HOT void R_DrawFuzzColumn(void) {
     int count;
     pixel_t *dest;
     fixed_t frac;

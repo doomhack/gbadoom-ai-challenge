@@ -371,7 +371,7 @@ floor_ceiling_clip_t*		mceilingclip;
 fixed_t spryscale;
 fixed_t sprtopscreen;
 
-void R_DrawMaskedColumn(maskedcolumn_t column) {
+GBA_HOT void R_DrawMaskedColumn(maskedcolumn_t column) {
     int topscreen;
     int bottomscreen;
 #if !USE_WHD || GBA_RENDER
@@ -549,7 +549,7 @@ void R_DrawMaskedColumn(maskedcolumn_t column) {
 // R_DrawVisSprite
 //  mfloorclip and mceilingclip should also be set.
 //
-void
+GBA_HOT void
 R_DrawVisSprite
         (vissprite_t *vis,
          int x1,

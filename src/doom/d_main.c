@@ -237,7 +237,9 @@ boolean D_Display (void)
             break;
         if (automapactive)
             AM_Drawer ();
+        V_GbaStatusBarBegin();
         ST_Drawer (false, true);
+        V_GbaStatusBarEnd();
         break;
       case GS_INTERMISSION:
         WI_Drawer ();

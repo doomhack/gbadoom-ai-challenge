@@ -18,7 +18,7 @@ counts = collections.Counter()
 for (pc,) in struct.iter_unpack("<I", data):
     i = bisect.bisect_right(starts, pc) - 1
     name = "?"
-    if i >= 0 and pc < syms[i][0] + max(syms[i][1], 1):
+    if i >= 0 and (pc < syms[i][0] + syms[i][1] or (syms[i][1] == 0 and pc < syms[i][0] + 256)):
         name = syms[i][2]
     elif 0x06000000 <= pc < 0x07000000:
         name = "<vram>"
@@ -27,5 +27,6 @@ for (pc,) in struct.iter_unpack("<I", data):
     counts[name] += 1
 total = sum(counts.values())
 print(f"{total} samples")
+iw = sum(n for name, n in counts.items() if name != "?" and any(s[2] == name and 0x03000000 <= s[0] < 0x03008000 for s in syms[:0]))
 for name, n in counts.most_common(top):
     print(f"{100.0 * n / total:6.2f}%  {name}")

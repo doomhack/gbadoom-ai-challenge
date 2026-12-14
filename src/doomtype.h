@@ -22,6 +22,13 @@
 #ifndef __DOOMTYPE__
 #define __DOOMTYPE__
 
+// GBA: hot renderer functions run as ARM code from IWRAM (fast 32-bit memory) instead of Thumb from ROM
+#if GBA_DOOM
+#define GBA_HOT __attribute__((section(".iwram.hot"), target("arm"), noinline))
+#else
+#define GBA_HOT
+#endif
+
 #include "config.h"
 
 #if defined(_MSC_VER) && !defined(__cplusplus)

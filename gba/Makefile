@@ -30,12 +30,15 @@ WHD     ?= ../wads/doom1.whd
 GFX     ?= $(WHD:.whd=.gfx)
 include game.mk
 PLAT_C  := $(wildcard platform/*.c)
-PLAT_OBJS := $(PLAT_C:platform/%.c=$(BUILD)/plat/%.o) $(BUILD)/plat/gba_whd.o
+PLAT_OBJS := $(PLAT_C:platform/%.c=$(BUILD)/plat/%.o) $(BUILD)/plat/gba_div.o $(BUILD)/plat/gba_whd.o
 WRAP    := -Wl,--wrap=malloc,--wrap=calloc,--wrap=free,--wrap=realloc
 doom: $(BUILD)/doom.gba
 $(BUILD)/plat/%.o: platform/%.c $(wildcard platform/*.h platform/*.inc)
 	@mkdir -p $(dir $@)
 	$(CC) $(GAME_CFLAGS) -std=gnu11 -c $< -o $@
+$(BUILD)/plat/gba_div.o: platform/gba_div.S
+	@mkdir -p $(dir $@)
+	$(CC) $(ARCH) -c $< -o $@
 $(BUILD)/plat/gba_whd.o: platform/gba_whd.S $(WHD) $(GFX)
 	@mkdir -p $(dir $@)
 	$(CC) $(ARCH) -DWHD_FILE='"$(abspath $(WHD))"' -DGFX_FILE='"$(abspath $(GFX))"' -c $< -o $@

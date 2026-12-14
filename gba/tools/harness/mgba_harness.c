@@ -5,6 +5,7 @@
                    OR them together) from frame F for D frames (repeatable)
      -p FILE       sample the CPU program counter every 1024 cycles and write the raw samples
                    (uint32 little-endian) to FILE, for tools/harness/profile.py
+     -P N          start sampling at frame N
      -q            hide mGBA log output below warning level, except the game's debug printf
    The run stops early, two frames after the game logs an error (I_Error, panic, assert).
    The game's printf output (mGBA debug registers) is printed to stdout with a frame number. */
@@ -51,12 +52,13 @@ struct keyev { int frame, mask, dur; };
 /* PC sampler: an mTiming event that re-arms itself every PROF_PERIOD cycles. */
 #define PROF_PERIOD 1024
 static FILE *g_prof;
+static int g_prof_start; /* first frame to sample (-P) */
 static struct mCore *g_core;
 static void prof_cb(struct mTiming *timing, void *ctx, uint32_t late) {
     (void)ctx;
     struct ARMCore *cpu = g_core->cpu;
     uint32_t pc = (uint32_t)cpu->gprs[ARM_PC] - (cpu->executionMode == MODE_THUMB ? 4 : 8);
-    fwrite(&pc, 4, 1, g_prof);
+    if (g_frame >= g_prof_start) fwrite(&pc, 4, 1, g_prof);
     mTimingSchedule(timing, (struct mTimingEvent *)ctx, PROF_PERIOD - (int32_t)late);
 }
 static struct mTimingEvent prof_event = { .name = "harness profiler", .callback = prof_cb };
@@ -73,6 +75,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "-p") && i + 1 < argc) {
             g_prof = fopen(argv[++i], "wb");
             if (!g_prof) { perror(argv[i]); return 2; }
+        } else if (!strcmp(argv[i], "-P") && i + 1 < argc) {
+            g_prof_start = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "-q")) g_quiet = 1;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
