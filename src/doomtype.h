@@ -25,8 +25,13 @@
 // GBA: hot renderer functions run as ARM code from IWRAM (fast 32-bit memory) instead of Thumb from ROM
 #if GBA_DOOM
 #define GBA_HOT __attribute__((section(".iwram.hot"), target("arm"), noinline))
+// GBA: hot renderer state kept in IWRAM (1-cycle 32-bit bus) instead of EWRAM (6 cycles per word)
+#define GBA_FAST_BSS __attribute__((section(".iwram_bss")))
+#define GBA_FAST_DATA __attribute__((section(".iwram.data")))
 #else
 #define GBA_HOT
+#define GBA_FAST_BSS
+#define GBA_FAST_DATA
 #endif
 
 #include "config.h"

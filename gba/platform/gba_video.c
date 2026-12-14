@@ -156,7 +156,7 @@ static void present_frame(void) {
     while (flip_pending) {}
     REG_DMA3SAD = (uint32_t)gba_screen;
     REG_DMA3DAD = (uint32_t)MODE4_PAGE(shown_page ^ 1);
-    REG_DMA3CNT = DMA_ENABLE | DMA_32 | (GBA_SCREEN_W * GBA_SCREEN_H / 4);
+    REG_DMA3CNT = DMA_ENABLE | DMA_32 | (GBA_SCREEN_W * V_GbaBarPresentRows() / 4);
     if (next_pal >= 0) {
         build_palette(next_pal);
         next_pal = -1;
@@ -177,6 +177,9 @@ void pd_begin_frame(void) {
 void pd_end_frame(int wipe) {
     if (gamestate == GS_LEVEL && gametic) HU_Drawer();
     M_Drawer();
+    // anything that may have drawn over the status bar rows: the bar must be copied in again
+    if (wipe || gamestate != GS_LEVEL || menuactive || viewheight > GBA_SCREEN_H * 168 / 200)
+        V_GbaBarDamaged();
     if (pre_wipe_state == PRE_WIPE_EXTRA_FRAME_NEEDED) pre_wipe_state = PRE_WIPE_EXTRA_FRAME_DONE;
     if (!wipe) present_frame();   // a wipe keeps showing the old frame: gba_wipe_start() takes over
 }

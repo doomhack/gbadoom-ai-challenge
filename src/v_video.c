@@ -828,6 +828,9 @@ static int gba_bar_lump = -1, gba_bar_y;
 typedef struct { int16_t x, y, lump; uint8_t repeat, flipped; } gba_draw_call_t;
 static gba_draw_call_t gba_st_calls[2][GBA_ST_MAXCALLS];
 static int gba_st_ncalls[2], gba_st_cur, gba_st_recording, gba_st_overflow, gba_st_cache_valid;
+// gba_st_intact: the bar rows of gba_screen still hold gba_st_cache.
+// gba_st_same: frames in a row whose bar matched the one before, with nothing drawn over it.
+static int gba_st_intact, gba_st_same;
 static uint8_t gba_st_cache[GBA_SCREEN_W * (GBA_SCREEN_H - GBA_ST_ROW0)];
 
 void V_GbaStatusBarBegin(void) {
@@ -842,18 +845,36 @@ void V_GbaStatusBarEnd(void) {
     uint8_t *bar = gba_screen + GBA_ST_ROW0 * GBA_SCREEN_W;
     if (gba_st_overflow) {
         gba_st_cache_valid = 0;     // already drawn directly
+        gba_st_intact = gba_st_same = 0;
     } else if (gba_st_cache_valid && n == gba_st_ncalls[prev] &&
                !memcmp(gba_st_calls[gba_st_cur], gba_st_calls[prev], n * sizeof(gba_draw_call_t))) {
-        memcpy(bar, gba_st_cache, sizeof(gba_st_cache));
+        if (!gba_st_intact) {
+            memcpy(bar, gba_st_cache, sizeof(gba_st_cache));
+            gba_st_intact = 1;
+            gba_st_same = 0;
+        } else if (gba_st_same < 2) {
+            gba_st_same++;
+        }
     } else {
+        gba_st_same = 0;
         for (int i = 0; i < n; i++) {
             gba_draw_call_t *c = &gba_st_calls[gba_st_cur][i];
             V_DrawLumpPatchFlags(c->x, c->y, c->lump, c->repeat, c->flipped);
         }
         memcpy(gba_st_cache, bar, sizeof(gba_st_cache));
         gba_st_cache_valid = 1;
+        gba_st_intact = 1;
     }
     gba_st_cur ^= 1;
+}
+
+void V_GbaBarDamaged(void) {
+    gba_st_intact = gba_st_same = 0;
+}
+
+int V_GbaBarPresentRows(void) {
+    // both Mode 4 pages got this same bar in the last two presents
+    return gba_st_same >= 2 ? GBA_ST_ROW0 : GBA_SCREEN_H;
 }
 
 void V_DrawLumpPatchFlags(int x, int y, int lumpnum, int repeat, int flipped) {

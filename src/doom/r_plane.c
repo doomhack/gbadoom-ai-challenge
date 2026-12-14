@@ -20,6 +20,9 @@
 //
 
 
+#ifndef GBA_FLAT_CACHE_MIN_AREA
+#define GBA_FLAT_CACHE_MIN_AREA 2000
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -526,7 +529,30 @@ GBA_HOT void R_DrawPlanes(void) {
 #if !NO_DRAW_VISPLANES
         // regular flat
 #if GBA_RENDER
-            ds_source = gba_flat(flat_translation(pl->picnum));
+            {
+                // Flats are read at random, so a wide plane reads its flat from a copy in IWRAM
+                // (1-cycle bus) rather than ROM. The copy is kept until another flat needs it.
+                static uint32_t flat_cache[64 * 64 / 4] GBA_FAST_BSS;
+                static const byte *flat_cached;
+                const byte *src = gba_flat(flat_translation(pl->picnum));
+                int area = 0;
+                if (src != flat_cached && (pl->maxx - pl->minx + 1) * viewheight >= GBA_FLAT_CACHE_MIN_AREA) {
+                    for (int cx = pl->minx; cx <= pl->maxx; cx++)
+                        if (pl->top[cx] <= pl->bottom[cx])
+                            area += pl->bottom[cx] - pl->top[cx] + 1;
+                }
+                if (src != flat_cached && area >= GBA_FLAT_CACHE_MIN_AREA) {
+                    *(volatile uint32_t *)0x040000D4 = (uint32_t)src;
+                    *(volatile uint32_t *)0x040000D8 = (uint32_t)flat_cache;
+                    *(volatile uint32_t *)0x040000DC = 0x84000000u | (64 * 64 / 4);
+                    flat_cached = src;
+                }
+#ifdef GBA_FLAT_EXPERIMENT
+                ds_source = (const byte *)flat_cache; (void)area;
+#else
+                ds_source = src == flat_cached ? (const byte *)flat_cache : src;
+#endif
+            }
 #else
                 lumpnum = firstflat + flattranslation[pl->picnum];
             ds_source = W_CacheLumpNum(lumpnum, PU_STATIC);
