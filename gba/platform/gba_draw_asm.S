@@ -152,9 +152,30 @@ gba_DrawSpan:
     subs    r1, r1, #1
     bne     1b
     b       9f
-2:  subs    r1, r1, #4
-    bmi     4f
+2:  subs    r1, r1, #8              @ eight pixels (two words) per iteration
+    bmi     6f
 3:  SPAN_PIXEL r6
+    SPAN_PIXEL r8
+    orr     r6, r6, r8, lsl #8
+    SPAN_PIXEL r8
+    orr     r6, r6, r8, lsl #16
+    SPAN_PIXEL r8
+    orr     r6, r6, r8, lsl #24
+    SPAN_PIXEL r9
+    SPAN_PIXEL r8
+    orr     r9, r9, r8, lsl #8
+    SPAN_PIXEL r8
+    orr     r9, r9, r8, lsl #16
+    SPAN_PIXEL r8
+    orr     r9, r9, r8, lsl #24
+    stmia   r0!, {r6, r9}
+    subs    r1, r1, #8
+    bpl     3b
+6:  adds    r1, r1, #8              @ 0-7 left
+    beq     9f
+    cmp     r1, #4
+    blo     5f
+    SPAN_PIXEL r6
     SPAN_PIXEL r8
     orr     r6, r6, r8, lsl #8
     SPAN_PIXEL r8
@@ -163,8 +184,6 @@ gba_DrawSpan:
     orr     r6, r6, r8, lsl #24
     str     r6, [r0], #4
     subs    r1, r1, #4
-    bpl     3b
-4:  adds    r1, r1, #4
     beq     9f
 5:  SPAN_PIXEL r6
     strb    r6, [r0], #1
@@ -195,9 +214,9 @@ column_low_loop:                        @ r0 dest, r1 count, r2 step, r3 frac, r
     ldrb    r6, [r5, r6]
     orr     r6, r6, r6, lsl #8
     strh    r6, [r0], #SCREEN_W
-2:  movs    r1, r1, lsr #1
-    beq     4f
-3:  ldrb    r6, [r4, r3, lsr #25]
+2:  tst     r1, #2
+    beq     3f
+    ldrb    r6, [r4, r3, lsr #25]
     add     r3, r3, r2
     ldrb    r12, [r4, r3, lsr #25]
     add     r3, r3, r2
@@ -207,8 +226,32 @@ column_low_loop:                        @ r0 dest, r1 count, r2 step, r3 frac, r
     orr     r12, r12, r12, lsl #8
     strh    r6, [r0], #SCREEN_W
     strh    r12, [r0], #SCREEN_W
+3:  movs    r1, r1, lsr #2              @ four pixels per iteration
+    beq     4f
+    stmfd   sp!, {r7, r8}
+5:  ldrb    r6, [r4, r3, lsr #25]
+    add     r3, r3, r2
+    ldrb    r12, [r4, r3, lsr #25]
+    add     r3, r3, r2
+    ldrb    r7, [r4, r3, lsr #25]
+    add     r3, r3, r2
+    ldrb    r8, [r4, r3, lsr #25]
+    add     r3, r3, r2
+    ldrb    r6, [r5, r6]
+    ldrb    r12, [r5, r12]
+    ldrb    r7, [r5, r7]
+    ldrb    r8, [r5, r8]
+    orr     r6, r6, r6, lsl #8
+    orr     r12, r12, r12, lsl #8
+    orr     r7, r7, r7, lsl #8
+    orr     r8, r8, r8, lsl #8
+    strh    r6, [r0], #SCREEN_W
+    strh    r12, [r0], #SCREEN_W
+    strh    r7, [r0], #SCREEN_W
+    strh    r8, [r0], #SCREEN_W
     subs    r1, r1, #1
-    bne     3b
+    bne     5b
+    ldmfd   sp!, {r7, r8}
 4:  ldmfd   sp!, {r4-r6, lr}
     bx      lr
     .size gba_DrawColumnLowRaw, . - gba_DrawColumnLowRaw
@@ -297,19 +340,31 @@ gba_DrawSpanLow:
     strh    r6, [r0], #2
     subs    r1, r1, #1
     beq     9f
-2:  subs    r1, r1, #2
+2:  subs    r1, r1, #4              @ four texels (two words) per iteration
     bmi     4f
 3:  SPAN_PIXEL r6
     SPAN_PIXEL r8
+    SPAN_PIXEL r9
+    SPAN_PIXEL r12
+    orr     r6, r6, r8, lsl #16     @ a | b<<16, then | itself<<8 = a a b b
+    orr     r9, r9, r12, lsl #16
     orr     r6, r6, r6, lsl #8
+    orr     r9, r9, r9, lsl #8
+    stmia   r0!, {r6, r9}
+    subs    r1, r1, #4
+    bpl     3b
+4:  adds    r1, r1, #4              @ 0-3 left
+    beq     9f
+    cmp     r1, #2
+    blo     5f
+    SPAN_PIXEL r6
+    SPAN_PIXEL r8
     orr     r6, r6, r8, lsl #16
-    orr     r6, r6, r8, lsl #24
+    orr     r6, r6, r6, lsl #8
     str     r6, [r0], #4
     subs    r1, r1, #2
-    bpl     3b
-4:  adds    r1, r1, #2
     beq     9f
-    SPAN_PIXEL r6
+5:  SPAN_PIXEL r6
     orr     r6, r6, r6, lsl #8
     strh    r6, [r0], #2
 9:  ldmfd   sp!, {r4-r9, lr}
