@@ -807,12 +807,13 @@ static inline int gba_sy(int y) { return (y * 4) / 5; }
 static inline int gba_x_kept(int x) { return (x & 3) != 1; }       // x*3/4 repeats for x = 4k+1
 static inline int gba_y_kept(int y) { return (y % 5) != 1; }       // y*4/5 repeats for y = 5k+1
 
-// screen row offset for each source row, or -1 where the row is dropped
-static int32_t gba_row_ofs[SCREENHEIGHT];
+// screen row offset for each source row, or GBA_ROW_DROPPED where the row is dropped
+#define GBA_ROW_DROPPED 0xffff
+static uint16_t gba_row_ofs[SCREENHEIGHT] GBA_FAST_BSS;
 
 static void gba_init_rows(void) {
     for (int y = 0; y < SCREENHEIGHT; y++)
-        gba_row_ofs[y] = gba_y_kept(y) ? gba_sy(y) * GBA_SCREEN_W : -1;
+        gba_row_ofs[y] = gba_y_kept(y) ? gba_sy(y) * GBA_SCREEN_W : GBA_ROW_DROPPED;
 }
 
 // The status bar background is redrawn every frame, so keep its scaled rows: a full-width patch no
@@ -875,9 +876,34 @@ int V_GbaBarVersion(void) {
     return gba_st_version;
 }
 
+// V_DrawLumpPatchFlags into gba_screen (status bar, HUD text, menus): ARM code in IWRAM
+GBA_HOT static void gba_draw_patch_ewram(uint8_t *target, const gba_patch_t *patch, int x, int y, int w,
+                                         int flipped) {
+    const uint16_t *rows = gba_row_ofs;
+    for (int col = 0; col < w; col++, x++) {
+        if ((unsigned)x >= SCREENWIDTH || !gba_x_kept(x)) continue;
+        uint8_t *dest_col = target + gba_sx(x);
+        const column_t *column = R_GetPatchColumn(patch, flipped ? w - 1 - col : col);
+        while (column->topdelta != 0xff) {
+            const byte *source = (const byte *)column + 3;
+            int sy = y + column->topdelta;
+            int n = column->length;
+            int i = 0;
+            if (sy < 0) { i = -sy; }
+            if (sy + n > SCREENHEIGHT) n = SCREENHEIGHT - sy;
+            for (; i < n; i++) {
+                int ofs = rows[sy + i];
+                if (ofs != GBA_ROW_DROPPED) dest_col[ofs] = source[i];
+            }
+            column = (const column_t *)((const byte *)column + column->length + 4);
+        }
+    }
+}
+
 // V_DrawLumpPatchFlags into a VRAM page: each byte is merged into its halfword
-static void gba_draw_patch_vram(uint8_t *target, const gba_patch_t *patch, int x, int y, int w, int repeat,
+GBA_HOT static void gba_draw_patch_vram(uint8_t *target, const gba_patch_t *patch, int x, int y, int w, int repeat,
                                 int flipped) {
+    const uint16_t *rows = gba_row_ofs;
     do {
         for (int col = 0; col < w; col++, x++) {
             if ((unsigned)x >= SCREENWIDTH || !gba_x_kept(x)) continue;
@@ -891,8 +917,8 @@ static void gba_draw_patch_vram(uint8_t *target, const gba_patch_t *patch, int x
                 if (sy < 0) { i = -sy; }
                 if (sy + n > SCREENHEIGHT) n = SCREENHEIGHT - sy;
                 for (; i < n; i++) {
-                    int ofs = gba_row_ofs[sy + i];
-                    if (ofs < 0) continue;
+                    int ofs = rows[sy + i];
+                    if (ofs == GBA_ROW_DROPPED) continue;
                     uintptr_t a = (uintptr_t)(dest_col + ofs);
                     volatile uint16_t *h = (volatile uint16_t *)(a & ~(uintptr_t)1);
                     *h = (a & 1) ? (uint16_t)((*h & 0x00ff) | (source[i] << 8)) : (uint16_t)((*h & 0xff00) | source[i]);
@@ -946,24 +972,8 @@ void V_DrawLumpPatchFlags(int x, int y, int lumpnum, int repeat, int flipped) {
         return;
     }
     do {
-        for (int col = 0; col < w; col++, x++) {
-            if ((unsigned)x >= SCREENWIDTH || !gba_x_kept(x)) continue;
-            uint8_t *dest_col = target + gba_sx(x);
-            const column_t *column = R_GetPatchColumn(patch, flipped ? w - 1 - col : col);
-            while (column->topdelta != 0xff) {
-                const byte *source = (const byte *)column + 3;
-                int sy = y + column->topdelta;
-                int n = column->length;
-                int i = 0;
-                if (sy < 0) { i = -sy; }
-                if (sy + n > SCREENHEIGHT) n = SCREENHEIGHT - sy;
-                for (; i < n; i++) {
-                    int ofs = gba_row_ofs[sy + i];
-                    if (ofs >= 0) dest_col[ofs] = source[i];
-                }
-                column = (const column_t *)((const byte *)column + column->length + 4);
-            }
-        }
+        gba_draw_patch_ewram(target, patch, x, y, w, flipped);
+        x += w;
     } while (repeat--);
     if (cacheable) {
         memcpy(gba_bar_cache, gba_screen + row0 * GBA_SCREEN_W, rows * GBA_SCREEN_W);
