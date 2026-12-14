@@ -7,7 +7,10 @@ _start:
     b       reset
     .fill   156, 1, 0           @ logo (filled by gbafix)
     .ascii  "AIDOOM\0\0\0\0\0\0"    @ title, 12 bytes
-    .ascii  "AIDE"              @ game code
+    @ game code: flashcart loaders look it up in save-type tables keyed by commercial codes ("AIDE" is
+    @ Space Invaders there, which made the EZ-Flash Omega give us EEPROM and map only 16 MB). Commercial
+    @ codes start with a letter, so a leading digit cannot collide.
+    .ascii  "0AID"
     .ascii  "00"                @ maker code
     .byte   0x96, 0, 0          @ fixed value, unit code, device type
     .fill   7, 1, 0
