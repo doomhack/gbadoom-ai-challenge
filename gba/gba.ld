@@ -22,6 +22,7 @@ SECTIONS {
     KEEP(*(.crt0))
     *(.text .text.* .gnu.linkonce.t.*)
     __text_end = .;
+    KEEP(*(.rodata.save_type))
     *(EXCLUDE_FILE(*gba_whd.o) .rodata EXCLUDE_FILE(*gba_whd.o) .rodata.* .gnu.linkonce.r.*)
     . = ALIGN(4);
     __init_array_start = .; KEEP(*(SORT(.init_array.*))) KEEP(*(.init_array)) __init_array_end = .;

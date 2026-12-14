@@ -10,3 +10,7 @@ boolean P_SaveGameWriteFlashSlot(int slot, const uint8_t *buffer, uint size, uin
     (void)slot; (void)buffer; (void)size; (void)buffer4k;
     return false;
 }
+
+/* Save type tag: emulators and flashcart loaders scan the ROM for it to pick the cartridge save
+   hardware to provide. Savegames will live in 32 KB battery SRAM. */
+__attribute__((used, aligned(4), section(".rodata.save_type"))) static volatile const char save_type[12] = "SRAM_V110";
